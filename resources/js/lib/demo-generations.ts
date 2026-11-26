@@ -1,0 +1,36 @@
+export const generations = [
+    {
+        id: 4,
+        prompt: 'A modern observatory under a clear night sky.',
+        status: 'Queued',
+        date: 'Nov 25, 2026',
+        estimatedCost: '$0.058–$0.086 USD',
+        actualCost: null,
+    },
+    {
+        id: 3,
+        prompt: 'A botanical illustration of wildflowers on textured ivory paper.',
+        status: 'Processing',
+        date: 'Nov 25, 2026',
+        estimatedCost: '$0.017–$0.025 USD',
+        actualCost: null,
+    },
+    {
+        id: 2,
+        prompt: 'A small cabin in a misty pine forest at dusk, cinematic photography.',
+        status: 'Succeeded',
+        date: 'Nov 24, 2026',
+        image: '/demo/misty-cabin.webp',
+        alt: 'A warmly lit cabin surrounded by mist and pine trees',
+        estimatedCost: '$0.039–$0.051 USD',
+        actualCost: '$0.046125 USD',
+    },
+    {
+        id: 1,
+        prompt: 'A ceramic tea set on a walnut table in soft morning light.',
+        status: 'Failed',
+        date: 'Nov 24, 2026',
+        estimatedCost: '$0.058–$0.086 USD',
+        actualCost: '$0.00 USD',
+    },
+] as const;
