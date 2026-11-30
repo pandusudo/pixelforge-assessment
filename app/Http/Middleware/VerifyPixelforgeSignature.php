@@ -45,7 +45,7 @@ class VerifyPixelforgeSignature
 
         if (! preg_match('/\A[0-9]{1,12}\z/', $timestamp)
             || ! preg_match('/\A[0-9a-f]{64}\z/', $signature)
-            || abs(now()->timestamp - (int) $timestamp) > self::SIGNATURE_TOLERANCE_SECONDS) {
+            || abs(now()->getTimestamp() - (int) $timestamp) > self::SIGNATURE_TOLERANCE_SECONDS) {
             return false;
         }
 

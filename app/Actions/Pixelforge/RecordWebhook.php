@@ -7,6 +7,8 @@ use stdClass;
 
 class RecordWebhook
 {
+    public function __construct(private SyncGeneration $sync) {}
+
     public function handle(string $eventId, string $eventType, string $payload, ?stdClass $generation): void
     {
         DB::transaction(function () use ($eventId, $eventType, $payload, $generation): void {
@@ -23,23 +25,8 @@ class RecordWebhook
                 return;
             }
 
-            // Key by the provider ID so an event can arrive before the create response.
-            $state = [
-                'id' => $generation->id,
-                'status' => $generation->status,
-                'snapshot' => json_encode($generation, JSON_THROW_ON_ERROR),
-                'updated_at' => $receivedAt,
-            ];
-
-            $inserted = DB::table('pixelforge_generation_states')->insertOrIgnore($state);
-
-            if ($inserted === 0 && $generation->status !== 'processing') {
-                // The condition is evaluated by the database even for concurrent deliveries.
-                DB::table('pixelforge_generation_states')
-                    ->where('id', $generation->id)
-                    ->where('status', 'processing')
-                    ->update($state);
-            }
+            $submissionId = $generation->metadata->submission_id ?? null;
+            $this->sync->handle($generation, is_string($submissionId) ? $submissionId : null);
         }, attempts: 3);
     }
 }

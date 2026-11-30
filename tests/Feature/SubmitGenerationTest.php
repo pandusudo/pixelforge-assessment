@@ -1,0 +1,416 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Fixtures\PixelforgePricing;
+use Tests\TestCase;
+
+class SubmitGenerationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const MODERATION_URL = 'https://api.openai.com/v1/moderations';
+
+    private const GENERATIONS_URL = 'https://pixelforge.promptedit.dev/v1/generations';
+
+    private const SUBMISSION_ID = '17dcd53e-ab3b-40ac-94aa-923f4d67e661';
+
+    private const WEBHOOK_SECRET = 'whsec_test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.openai.key' => 'test-key',
+            'services.pixelforge.key' => 'pf_test',
+            'services.pixelforge.webhook_secret' => self::WEBHOOK_SECRET,
+            'inertia.ssr.enabled' => false,
+        ]);
+        Http::preventStrayRequests();
+        $this->actingAs(User::factory()->create());
+    }
+
+    public static function decisions(): array
+    {
+        return [
+            'allowed' => [[], 202],
+            'violence outside policy' => [['violence' => true], 202],
+            'sexual' => [['sexual' => true], 422],
+            'sexual minors' => [['sexual/minors' => true], 422],
+            'hate' => [['hate' => true], 422],
+            'threatening hate' => [['hate/threatening' => true], 422],
+            'graphic violence' => [['violence/graphic' => true], 422],
+            'malformed' => [['sexual' => null], 503],
+        ];
+    }
+
+    #[DataProvider('decisions')]
+    public function test_moderation_decisions(array $overrides, int $status): void
+    {
+        $categories = array_replace(array_fill_keys([
+            'sexual', 'sexual/minors', 'hate', 'hate/threatening', 'violence/graphic',
+        ], false), $overrides);
+
+        $this->fakeModeration(Http::response([
+            'results' => [['flagged' => true, 'categories' => $categories]],
+        ]));
+
+        $response = $this->postJson('/generate', $this->submission([
+            'prompt' => '  Kucing hitam  ',
+            'estimate' => ['minimum' => 14013, 'maximum' => 21838],
+        ]))
+            ->assertStatus($status);
+
+        if ($status === 422) {
+            $response->assertJsonValidationErrors('prompt');
+        }
+
+        $this->assertDatabaseCount('generations', $status === 202 ? 1 : 0);
+        Http::assertSent(fn ($request) => $request->url() === self::MODERATION_URL
+            && $request['model'] === 'omni-moderation-latest'
+            && $request['input'] === 'Kucing hitam');
+    }
+
+    public function test_model_and_blocked_categories_can_be_configured(): void
+    {
+        config([
+            'services.openai.moderation_model' => 'configured-model',
+            'services.openai.blocked_categories' => ['violence'],
+        ]);
+
+        $this->fakeModeration(Http::response([
+            'results' => [['categories' => ['violence' => true]]],
+        ]));
+
+        $this->postJson('/generate', $this->submission())
+            ->assertUnprocessable()->assertJsonValidationErrors('prompt');
+
+        Http::assertSent(fn ($request) => $request->url() === self::MODERATION_URL && $request['model'] === 'configured-model');
+    }
+
+    public function test_invalid_input_is_rejected_before_moderation(): void
+    {
+        Http::fake();
+
+        foreach (['  ', ['invalid'], str_repeat('é', 2001)] as $prompt) {
+            $this->postJson('/generate', $this->submission(['prompt' => $prompt]))
+                ->assertUnprocessable()->assertJsonValidationErrors('prompt');
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_missing_key_returns_service_unavailable(): void
+    {
+        config(['services.openai.key' => '']);
+        Http::fake([PixelforgePricing::URL => Http::response(PixelforgePricing::payload())]);
+
+        $this->postJson('/generate', $this->submission())->assertStatus(503);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_connection_failure_returns_service_unavailable(): void
+    {
+        $this->fakeModeration(fn () => throw new ConnectionException('Timed out'));
+
+        $this->postJson('/generate', $this->submission())->assertStatus(503);
+    }
+
+    public function test_provider_error_returns_service_unavailable(): void
+    {
+        $this->fakeModeration(Http::response([], 429));
+
+        $this->postJson('/generate', $this->submission())->assertStatus(503);
+    }
+
+    public function test_pricing_is_rechecked_before_moderation_including_on_confirmation(): void
+    {
+        Http::fake([
+            PixelforgePricing::URL => Http::sequence()
+                ->push(PixelforgePricing::payload('50.00'))
+                ->push(PixelforgePricing::payload('60.00'))
+                ->push(PixelforgePricing::payload('60.00')),
+            self::MODERATION_URL => Http::response(['results' => [['categories' => array_fill_keys(
+                config('services.openai.blocked_categories'),
+                false,
+            )]]]),
+            self::GENERATIONS_URL => Http::response($this->snapshot(), 202),
+        ]);
+
+        $first = $this->postJson('/generate', $this->submission())
+            ->assertConflict()
+            ->assertJsonPath('pricing.rates.output_tokens', 50000)
+            ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25331]);
+        Http::assertSentCount(1);
+
+        $second = $this->postJson('/generate', $this->submission(['estimate' => $first->json('estimate')]))
+            ->assertConflict()
+            ->assertJsonPath('estimate', ['minimum' => 21006, 'maximum' => 28831]);
+        Http::assertSentCount(2);
+
+        $this->postJson('/generate', $this->submission(['estimate' => $second->json('estimate')]))
+            ->assertAccepted();
+        $this->get(route('generate'))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('pricing.rates.output_tokens', 60000));
+        Http::assertSentCount(5);
+    }
+
+    public function test_quote_uses_unicode_character_count_and_reference_tokens(): void
+    {
+        Http::fake([PixelforgePricing::URL => Http::response(PixelforgePricing::payload())]);
+
+        $this->postJson('/generate', $this->submission([
+            'prompt' => str_repeat('🌅', 400),
+            'size' => '1536x1024',
+            'quality' => 'high',
+            'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
+            'estimate' => null,
+        ]))->assertConflict()
+            ->assertJsonPath('estimate', ['minimum' => 357781, 'maximum' => 467344]);
+        Http::assertSentCount(1);
+    }
+
+    public function test_unavailable_live_pricing_blocks_moderation_even_with_cached_pricing(): void
+    {
+        Http::fake([PixelforgePricing::URL => Http::sequence()
+            ->push(PixelforgePricing::payload())
+            ->pushStatus(503)]);
+
+        $this->get(route('generate'))->assertOk();
+        $this->postJson('/generate', $this->submission())
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Pricing is unavailable. Try again shortly.');
+        Http::assertSentCount(2);
+    }
+
+    public function test_missing_estimate_requires_confirmation_and_requests_are_throttled(): void
+    {
+        Http::fake([PixelforgePricing::URL => Http::response(PixelforgePricing::payload())]);
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $this->postJson('/generate', $this->submission(['estimate' => null]))
+                ->assertConflict()
+                ->assertJsonPath('estimate', ['minimum' => 14006, 'maximum' => 21831]);
+        }
+
+        $this->postJson('/generate', $this->submission())->assertTooManyRequests();
+        Http::assertSentCount(20);
+    }
+
+    public function test_estimate_and_reference_urls_are_validated_before_fetching_pricing(): void
+    {
+        Http::fake();
+
+        $this->postJson('/generate', $this->submission([
+            'size' => 'invalid',
+            'quality' => 'invalid',
+            'reference_images' => ['ftp://example.com/image.png'],
+            'estimate' => [],
+        ]))->assertUnprocessable()->assertJsonValidationErrors(['size', 'quality', 'reference_images.0', 'estimate']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_accepted_generation_stores_the_estimate_and_reuses_the_submission(): void
+    {
+        $reference = 'https://example.com/guide.png';
+        $submission = $this->submission([
+            'reference_images' => [$reference],
+            'estimate' => ['minimum' => 23569, 'maximum' => 31394],
+        ]);
+        $this->fakeSubmit(Http::response($this->snapshot(), 202));
+
+        $accepted = $this->postJson('/generate', $submission)->assertAccepted()
+            ->assertJsonPath('history_url', '/history');
+        $id = $accepted->json('id');
+        $this->assertDatabaseHas('generations', [
+            'id' => $id,
+            'user_id' => auth()->id(),
+            'submission_id' => self::SUBMISSION_ID,
+            'pixelforge_id' => 'gen_example',
+            'estimate_minimum_microdollars' => 23569,
+            'estimate_maximum_microdollars' => 31394,
+        ]);
+        $this->assertDatabaseHas('pixelforge_generation_states', ['id' => 'gen_example', 'status' => 'queued']);
+
+        Http::assertSent(fn (Request $request) => $request->url() === self::GENERATIONS_URL
+            && $request->method() === 'POST'
+            && $request->hasHeader('Authorization', 'Bearer pf_test')
+            && $request->hasHeader('Idempotency-Key', self::SUBMISSION_ID)
+            && $request->data() === [
+                'prompt' => 'Kucing',
+                'size' => '1024x1024',
+                'quality' => 'low',
+                'reference_images' => [$reference],
+                'metadata' => ['submission_id' => self::SUBMISSION_ID],
+            ]);
+
+        $this->postJson('/generate', $submission)->assertAccepted()->assertJsonPath('id', $id);
+        $this->postJson('/generate', array_replace($submission, ['prompt' => 'Different']))->assertConflict();
+        $this->actingAs(User::factory()->create())->postJson('/generate', $submission)
+            ->assertConflict()->assertJsonMissingPath('id');
+        $this->assertDatabaseCount('generations', 1);
+        Http::assertSentCount(3);
+    }
+
+    public function test_retry_after_timeout_replays_the_same_provider_request(): void
+    {
+        $requests = [];
+        $this->fakeSubmit(function (Request $request) use (&$requests) {
+            $requests[] = [$request->header('Idempotency-Key'), $request->data()];
+            if (count($requests) === 1) {
+                throw new ConnectionException('Timed out after sending request');
+            }
+
+            return Http::response($this->snapshot(), 202, ['Idempotent-Replayed' => 'true']);
+        });
+
+        $this->postJson('/generate', $this->submission())->assertServiceUnavailable();
+        $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => null]);
+        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->assertDatabaseCount('generations', 1);
+        $this->assertCount(2, $requests);
+        $this->assertSame([self::SUBMISSION_ID], $requests[0][0]);
+        $this->assertSame($requests[0], $requests[1]);
+        Http::assertSentCount(3); // Only the first request runs pricing and moderation.
+    }
+
+    public function test_early_signed_webhook_links_submission_and_wins_over_queued_response(): void
+    {
+        $result = $this->snapshot('succeeded') + [
+            'image_url' => 'https://pixelforge.promptedit.dev/images/gen_example.png',
+            'image_url_expires_at' => '2026-12-01T12:00:00Z',
+            'usage' => ['output_tokens' => 280],
+            'rates' => ['output_tokens' => '40.00'],
+        ];
+        $this->fakeSubmit(function () use ($result) {
+            $event = json_encode([
+                'id' => 'evt_early',
+                'type' => 'generation.succeeded',
+                'data' => ['object' => $result],
+            ], JSON_THROW_ON_ERROR);
+            $timestamp = now()->getTimestamp();
+            $signature = hash_hmac('sha256', "$timestamp.$event", self::WEBHOOK_SECRET);
+
+            for ($i = 0; $i < 2; $i++) {
+                $this->call('POST', '/webhooks/pixelforge', server: [
+                    'CONTENT_TYPE' => 'application/json',
+                    'HTTP_PIXELFORGE_SIGNATURE' => "t=$timestamp,v1=$signature",
+                ], content: $event)->assertNoContent();
+            }
+            $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => 'gen_example']);
+
+            return Http::response($this->snapshot(), 202);
+        });
+
+        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->assertDatabaseCount('pixelforge_webhook_events', 1);
+        $state = DB::table('pixelforge_generation_states')->where('id', 'gen_example')->first();
+        $this->assertSame('succeeded', $state->status);
+        $this->assertSame($result, json_decode($state->snapshot, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public static function providerRejections(): array
+    {
+        return [
+            'request limit' => ['rate_limit_exceeded', 429, 429, 9],
+            'concurrency limit' => ['concurrency_limit_exceeded', 429, 429, 9],
+            'overload' => ['overloaded', 503, 503, 9],
+            'daily limit' => ['daily_limit_exceeded', 429, 429, null],
+            'validation error' => ['validation_failed', 422, 422, null],
+        ];
+    }
+
+    #[DataProvider('providerRejections')]
+    public function test_provider_rejections_are_reported_without_accepted_generation(
+        string $code,
+        int $providerStatus,
+        int $appStatus,
+        ?int $retryAfter,
+    ): void {
+        $this->freezeTime();
+        $this->fakeSubmit(Http::response(['error' => ['code' => $code]], $providerStatus, ['Retry-After' => '9']));
+
+        $response = $this->postJson('/generate', $this->submission())
+            ->assertStatus($appStatus)->assertJsonStructure(['message']);
+        $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => null]);
+        $this->assertDatabaseCount('pixelforge_generation_states', 0);
+
+        if ($retryAfter === null) {
+            $response->assertHeaderMissing('Retry-After');
+        } else {
+            $response->assertHeader('Retry-After', (string) $retryAfter);
+            $this->postJson('/generate', $this->submission())->assertTooManyRequests()
+                ->assertHeader('Retry-After', (string) $retryAfter);
+        }
+
+        Http::assertSentCount(3);
+    }
+
+    public function test_retry_after_definite_rejection_requires_a_fresh_estimate(): void
+    {
+        $this->freezeTime();
+        $this->fakeSubmit(
+            Http::response(['error' => ['code' => 'overloaded']], 503),
+            Http::sequence()->push(PixelforgePricing::payload())->push(PixelforgePricing::payload('50.00')),
+        );
+
+        $this->postJson('/generate', $this->submission())->assertServiceUnavailable()->assertHeader('Retry-After', '2');
+        $this->travel(2)->seconds();
+        $this->postJson('/generate', $this->submission())->assertConflict()
+            ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25331]);
+        Http::assertSentCount(4);
+    }
+
+    private function submission(array $overrides = []): array
+    {
+        return array_replace([
+            'prompt' => 'Kucing',
+            'submission_id' => self::SUBMISSION_ID,
+            'size' => '1024x1024',
+            'quality' => 'low',
+            'reference_images' => [],
+            'estimate' => ['minimum' => 14006, 'maximum' => 21831],
+        ], $overrides);
+    }
+
+    private function fakeModeration(mixed $response): void
+    {
+        Http::fake([
+            PixelforgePricing::URL => Http::response(PixelforgePricing::payload()),
+            self::MODERATION_URL => $response,
+            self::GENERATIONS_URL => Http::response($this->snapshot(), 202),
+        ]);
+    }
+
+    private function fakeSubmit(mixed $response, mixed $pricing = null): void
+    {
+        Http::fake([
+            PixelforgePricing::URL => $pricing ?? Http::response(PixelforgePricing::payload()),
+            self::MODERATION_URL => Http::response(['results' => [['categories' => array_fill_keys(
+                config('services.openai.blocked_categories'),
+                false,
+            )]]]),
+            self::GENERATIONS_URL => $response,
+        ]);
+    }
+
+    private function snapshot(string $status = 'queued'): array
+    {
+        return [
+            'id' => 'gen_example',
+            'object' => 'generation',
+            'status' => $status,
+            'metadata' => ['submission_id' => self::SUBMISSION_ID],
+        ];
+    }
+}

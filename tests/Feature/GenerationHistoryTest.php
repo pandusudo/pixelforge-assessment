@@ -19,6 +19,7 @@ class GenerationHistoryTest extends TestCase
 
         $owner->generations()->create(['pixelforge_id' => 'gen_owned', 'prompt' => 'Completed prompt']);
         $owner->generations()->create(['pixelforge_id' => 'gen_queued', 'prompt' => 'Queued prompt']);
+        $owner->generations()->create(['prompt' => 'Unconfirmed submission']);
         $otherUser->generations()->create(['pixelforge_id' => 'gen_other', 'prompt' => 'Private prompt']);
 
         foreach (['gen_owned', 'gen_other', 'gen_orphan'] as $id) {

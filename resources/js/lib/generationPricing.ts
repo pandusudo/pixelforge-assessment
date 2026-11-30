@@ -4,89 +4,80 @@ export const sizeOptions = [
     { value: '1024x1536', label: 'Portrait (1024 × 1536)' },
 ] as const;
 
-// Demo snapshot of Pixelforge pricing. Live pricing will come from the backend.
-export const qualityPricing = {
-    low: {
-        label: 'Low',
-        outputTokens: {
-            '1024x1024': 280,
-            '1536x1024': 420,
-            '1024x1536': 420,
-        },
-        minReasoningTokens: 0,
-        maxReasoningTokens: 500,
-    },
-    medium: {
-        label: 'Medium',
-        outputTokens: {
-            '1024x1024': 1100,
-            '1536x1024': 1650,
-            '1024x1536': 1650,
-        },
-        minReasoningTokens: 200,
-        maxReasoningTokens: 2000,
-    },
-    high: {
-        label: 'High',
-        outputTokens: {
-            '1024x1024': 4300,
-            '1536x1024': 6450,
-            '1024x1536': 6450,
-        },
-        minReasoningTokens: 1000,
-        maxReasoningTokens: 8000,
-    },
+export const qualityOptions = {
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
 } as const;
-const rateNanodollars = {
-    text: 5000,
-    image: 10000,
-    output: 40000,
-    reasoning: 12500,
+
+export type Size = (typeof sizeOptions)[number]['value'];
+export type Quality = keyof typeof qualityOptions;
+export type Estimate = { minimum: number; maximum: number };
+
+export type Pricing = {
+    rates: {
+        input_text_tokens: number;
+        input_image_tokens: number;
+        output_tokens: number;
+        reasoning_tokens: number;
+    };
+    tokens: {
+        characters_per_text_token: number;
+        text_token_variance_ppm: number;
+        per_reference_image: number;
+        output: Record<Quality, Record<Size, number>>;
+        reasoning: Record<Quality, { min: number; max: number }>;
+    };
 };
-const customerPriceMultiplier = 1.25;
+
 const usd = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 4,
     maximumFractionDigits: 6,
 });
-const tokensPerReferenceImage = 765;
 
 export function estimateGenerationCost(
-    size: (typeof sizeOptions)[number]['value'],
-    quality: keyof typeof qualityPricing,
+    pricing: Pricing,
+    size: Size,
+    quality: Quality,
     promptLength: number,
     referenceCount: number,
-) {
-    const pricing = qualityPricing[quality];
-    const outputTokens = pricing.outputTokens[size];
-    const imageTokens = referenceCount * tokensPerReferenceImage;
-    const fixedCost =
-        outputTokens * rateNanodollars.output +
-        imageTokens * rateNanodollars.image;
-
-    const textTokens = Math.ceil(promptLength / 4);
-    const minTextTokens = Math.floor((textTokens * 85) / 100);
-    const maxTextTokens = Math.ceil((textTokens * 115) / 100);
-
-    const minimum =
-        fixedCost + variableCost(minTextTokens, pricing.minReasoningTokens);
-    const maximum =
-        fixedCost + variableCost(maxTextTokens, pricing.maxReasoningTokens);
-
-    const minimumCustomerPrice = minimum * customerPriceMultiplier;
-    const maximumCustomerPrice = maximum * customerPriceMultiplier;
-
-    return `${formatCost(minimumCustomerPrice)}–${formatCost(maximumCustomerPrice)} USD`;
-}
-
-function variableCost(textTokens: number, reasoningTokens: number) {
-    return (
-        textTokens * rateNanodollars.text +
-        reasoningTokens * rateNanodollars.reasoning
+): Estimate {
+    const { tokens, rates } = pricing;
+    const textTokens = Math.ceil(
+        promptLength / tokens.characters_per_text_token,
     );
+    const variance = tokens.text_token_variance_ppm;
+    const minimumText = Math.floor(
+        (textTokens * (1_000_000 - variance)) / 1_000_000,
+    );
+    const maximumText = Math.ceil(
+        (textTokens * (1_000_000 + variance)) / 1_000_000,
+    );
+    const fixed =
+        tokens.output[quality][size] * rates.output_tokens +
+        referenceCount * tokens.per_reference_image * rates.input_image_tokens;
+    const reasoning = tokens.reasoning[quality];
+
+    return {
+        minimum: markedUpMicrodollars(
+            fixed +
+                minimumText * rates.input_text_tokens +
+                reasoning.min * rates.reasoning_tokens,
+        ),
+        maximum: markedUpMicrodollars(
+            fixed +
+                maximumText * rates.input_text_tokens +
+                reasoning.max * rates.reasoning_tokens,
+        ),
+    };
 }
 
-function formatCost(nanodollars: number) {
-    return usd.format(nanodollars / 1_000_000_000);
+export function formatEstimate({ minimum, maximum }: Estimate) {
+    return `${usd.format(minimum / 1_000_000)}–${usd.format(maximum / 1_000_000)} USD`;
+}
+
+function markedUpMicrodollars(nanodollars: number) {
+    return Math.floor((nanodollars * 5 + 2000) / 4000);
 }

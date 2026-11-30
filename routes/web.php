@@ -1,7 +1,8 @@
 <?php
 
+use App\Http\Controllers\GenerateController;
 use App\Http\Controllers\GenerationHistoryController;
-use App\Http\Controllers\PromptModerationController;
+use App\Http\Controllers\SubmitGenerationController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -10,10 +11,10 @@ Route::get('/', function (Request $request) {
 })->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('generate', 'Generate')->name('generate');
-    Route::post('/generate/moderation', PromptModerationController::class)
+    Route::get('generate', GenerateController::class)->name('generate');
+    Route::post('generate', SubmitGenerationController::class)
         ->middleware('throttle:20,1')
-        ->name('generate.moderation');
+        ->name('generate.store');
     Route::get('history', GenerationHistoryController::class)->name('history');
     Route::inertia('usage', 'Usage')->name('usage');
 });

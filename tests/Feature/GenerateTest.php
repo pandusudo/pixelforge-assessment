@@ -4,11 +4,21 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Fixtures\PixelforgePricing;
 use Tests\TestCase;
 
 class GenerateTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['inertia.ssr.enabled' => false]);
+    }
 
     public function test_guests_are_redirected_to_the_login_page()
     {
@@ -20,8 +30,36 @@ class GenerateTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
+        Http::preventStrayRequests();
+        Http::fake([PixelforgePricing::URL => Http::sequence()
+            ->push(PixelforgePricing::payload())
+            ->push(PixelforgePricing::payload('50.00'))]);
 
-        $response = $this->get(route('generate'));
-        $response->assertOk();
+        $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Generate')
+            ->where('pricing.rates.output_tokens', 40000));
+        $this->travel(4)->minutes();
+        $this->get(route('generate'))->assertOk();
+        Http::assertSentCount(1);
+
+        $this->travel(2)->minutes();
+        $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('pricing.rates.output_tokens', 50000));
+        Http::assertSentCount(2);
+    }
+
+    public function test_invalid_pricing_is_not_cached_and_the_form_remains_available(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Http::preventStrayRequests();
+        Http::fake([PixelforgePricing::URL => Http::sequence()
+            ->push(PixelforgePricing::payload('invalid'))
+            ->push(PixelforgePricing::payload())]);
+
+        $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('pricing', null));
+        $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('pricing.rates.output_tokens', 40000));
+        Http::assertSentCount(2);
     }
 }
