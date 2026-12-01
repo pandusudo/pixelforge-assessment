@@ -1,6 +1,6 @@
-import { router } from '@inertiajs/vue3';
 import { onUnmounted, ref } from 'vue';
 import type { Estimate, Pricing, Quality, Size } from '@/lib/generationPricing';
+import type { GenerationResult } from '@/types/generation';
 
 export const maxPromptLength = 2000;
 const unavailableMessage =
@@ -68,7 +68,8 @@ export function useGenerationSubmission() {
             const body = await response.json();
 
             if (response.status === 202) {
-                router.visit(body.history_url);
+                resetSubmission();
+                return body.generation as GenerationResult;
             } else if (
                 response.status === 409 &&
                 body.pricing &&

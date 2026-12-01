@@ -26,7 +26,8 @@ class GenerationHistoryTest extends TestCase
             DB::table('pixelforge_generation_states')->insert([
                 'id' => $id,
                 'status' => 'succeeded',
-                'snapshot' => '{}',
+                'snapshot' => '{"image_url":"https://example.com/image.png"}',
+                'actual_cost_quarter_nanodollars' => 5,
                 'updated_at' => now(),
             ]);
         }
@@ -37,7 +38,9 @@ class GenerationHistoryTest extends TestCase
             ->where('generations.0.prompt', 'Queued prompt')
             ->where('generations.0.status', 'Queued')
             ->where('generations.1.prompt', 'Completed prompt')
-            ->where('generations.1.status', 'Succeeded'));
+            ->where('generations.1.status', 'Succeeded')
+            ->where('generations.1.imageUrl', 'https://example.com/image.png')
+            ->where('generations.1.actualCost', '0.00000000125'));
     }
 
     public function test_history_requires_authentication(): void

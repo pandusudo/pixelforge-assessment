@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { CircleAlert, Clock3, Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { useDocumentVisibility } from '@vueuse/core';
+import { Plus } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -11,6 +13,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { generate, history } from '@/routes';
+import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 defineOptions({
     layout: {
@@ -18,30 +21,9 @@ defineOptions({
     },
 });
 
-const statusStyles = {
-    Queued: 'bg-muted text-muted-foreground',
-    Succeeded: 'bg-primary/10 text-primary',
-    Processing: 'bg-accent text-accent-foreground',
-    Failed: 'bg-destructive/10 text-destructive-foreground',
-};
+const props = defineProps<{ generations: GenerationResult[] }>();
 
-const imagePlaceholders = {
-    Queued: 'Waiting in queue',
-    Processing: 'Generating image',
-    Failed: 'No image available',
-    Succeeded: 'Generation complete',
-};
-
-const props = defineProps<{
-    generations: {
-        id: number;
-        prompt: string;
-        date: string;
-        status: keyof typeof statusStyles;
-    }[];
-}>();
-
-const statuses = Object.keys(statusStyles);
+const statuses = ['Queued', 'Processing', 'Succeeded', 'Failed'] as const;
 const statusFilter = ref('All statuses');
 
 const visibleGenerations = computed(() => {
@@ -54,6 +36,66 @@ const visibleGenerations = computed(() => {
     return props.generations.filter(
         (generation) => generation.status === selectedStatus,
     );
+});
+
+const hasActiveGenerations = computed(() =>
+    props.generations.some(isGenerationActive),
+);
+const visibility = useDocumentVisibility();
+let mounted = false;
+let reloading = false;
+
+const reloadOptions = {
+    only: ['generations'],
+    onStart: () => {
+        reloading = true;
+    },
+    onFinish: () => {
+        reloading = false;
+    },
+    onHttpException: () => false as const,
+    onNetworkError: () => false as const,
+};
+const poll = usePoll(3000, reloadOptions, {
+    autoStart: false,
+    background: 'pause',
+    mode: 'rest',
+});
+
+onMounted(() => {
+    mounted = true;
+    watch(
+        hasActiveGenerations,
+        (active) => {
+            if (active) {
+                poll.start();
+            } else {
+                poll.stop();
+            }
+        },
+        { immediate: true },
+    );
+
+    watch(visibility, (tab) => {
+        if (tab !== 'visible' || !hasActiveGenerations.value || reloading) {
+            return;
+        }
+
+        poll.stop();
+        router.reload({
+            ...reloadOptions,
+            onFinish: () => {
+                reloadOptions.onFinish();
+                if (mounted && hasActiveGenerations.value) {
+                    poll.start();
+                }
+            },
+        });
+    });
+});
+
+onBeforeUnmount(() => {
+    mounted = false;
 });
 </script>
 
@@ -107,46 +149,24 @@ const visibleGenerations = computed(() => {
             </Select>
         </div>
 
-        <p v-if="visibleGenerations.length === 0" class="text-sm text-muted-foreground">
-            {{ statusFilter === 'All statuses' ? 'No generations yet.' : 'No generations match this status.' }}
+        <p
+            v-if="visibleGenerations.length === 0"
+            class="text-sm text-muted-foreground"
+        >
+            {{
+                statusFilter === 'All statuses'
+                    ? 'No generations yet.'
+                    : 'No generations match this status.'
+            }}
         </p>
 
         <ul v-else class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             <li
                 v-for="generation in visibleGenerations"
                 :key="generation.id"
-                class="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
+                class="flex min-w-0 flex-col"
             >
-                <div
-                    class="grid aspect-video place-items-center bg-muted/60 p-4 text-center text-muted-foreground"
-                >
-                    <div class="space-y-2">
-                        <Clock3
-                            v-if="generation.status !== 'Failed'"
-                            class="mx-auto size-6"
-                        />
-                        <CircleAlert v-else class="mx-auto size-6" />
-                        <p class="text-sm">
-                            {{ imagePlaceholders[generation.status] }}
-                        </p>
-                    </div>
-                </div>
-                <div class="flex flex-1 flex-col gap-3 p-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <span
-                            class="rounded-full px-2.5 py-1 text-xs font-medium"
-                            :class="statusStyles[generation.status]"
-                        >
-                            {{ generation.status }}
-                        </span>
-                        <span class="text-xs text-muted-foreground">{{
-                            generation.date
-                        }}</span>
-                    </div>
-                    <p class="flex-1 text-sm leading-relaxed">
-                        {{ generation.prompt }}
-                    </p>
-                </div>
+                <GenerationResultCard :generation="generation" class="flex-1" />
             </li>
         </ul>
     </section>

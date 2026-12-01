@@ -3,6 +3,7 @@
 namespace App\Actions\Pixelforge;
 
 use App\Models\Generation;
+use App\Services\GenerationResults;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +13,7 @@ use stdClass;
 
 class SubmitGeneration
 {
-    public function __construct(private SyncGeneration $sync) {}
+    public function __construct(private SyncGeneration $sync, private GenerationResults $results) {}
 
     public function handle(Generation $generation): JsonResponse
     {
@@ -60,7 +61,13 @@ class SubmitGeneration
 
     private function accepted(Generation $generation): JsonResponse
     {
-        return response()->json(['id' => $generation->id, 'history_url' => route('history', absolute: false)], 202);
+        $result = $this->results->query($generation->user_id)->findOrFail($generation->id);
+
+        return response()->json([
+            'id' => $generation->id,
+            'history_url' => route('history', absolute: false),
+            'generation' => $this->results->present($result),
+        ], 202);
     }
 
     private function uncertain(Generation $generation): JsonResponse

@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Generation;
+use Illuminate\Database\Eloquent\Builder;
+
+class GenerationResults
+{
+    /** @return Builder<Generation> */
+    public function query(int $userId): Builder
+    {
+        return Generation::query()
+            ->where('generations.user_id', $userId)
+            ->whereNotNull('generations.pixelforge_id')
+            ->leftJoin('pixelforge_generation_states as states', 'states.id', '=', 'generations.pixelforge_id')
+            ->select(
+                'generations.id', 'generations.prompt', 'generations.created_at',
+                'generations.estimate_minimum_microdollars', 'generations.estimate_maximum_microdollars',
+                'states.status', 'states.snapshot', 'states.actual_cost_quarter_nanodollars',
+            )
+            ->withCasts(['actual_cost_quarter_nanodollars' => 'integer']);
+    }
+
+    /** @return array<string, mixed> */
+    public function present(Generation $generation): array
+    {
+        $status = $generation->getAttribute('status') ?? 'queued';
+        $storedSnapshot = $generation->getAttribute('snapshot');
+        $snapshot = is_string($storedSnapshot) ? json_decode($storedSnapshot) : null;
+        $minimum = $generation->estimate_minimum_microdollars;
+        $maximum = $generation->estimate_maximum_microdollars;
+        $actual = $generation->getAttribute('actual_cost_quarter_nanodollars');
+
+        return [
+            'id' => $generation->id,
+            'prompt' => $generation->prompt,
+            'date' => $generation->created_at->toDateString(),
+            'status' => ucfirst($status),
+            'imageUrl' => $status === 'succeeded' ? $this->imageUrl($snapshot->image_url ?? null, $snapshot->image_url_expires_at ?? null) : null,
+            'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? null) {
+                'generation_failed' => 'Pixelforge could not generate an image from this prompt.',
+                'internal_error' => 'Pixelforge encountered a temporary error. You can try again.',
+                default => 'Image generation failed. You can try again.',
+            } : null,
+            'estimate' => $minimum !== null && $maximum !== null ? [
+                'minimum' => $this->decimalUsd($minimum, 1000000, 6),
+                'maximum' => $this->decimalUsd($maximum, 1000000, 6),
+            ] : null,
+            'actualCost' => match (true) {
+                $status === 'failed' => '0.00',
+                $status === 'succeeded' && $actual !== null => $this->decimalUsd($actual, 4000000000, 11),
+                default => null,
+            },
+        ];
+    }
+
+    private function imageUrl(mixed $url, mixed $expiresAt): ?string
+    {
+        if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL)
+            || ! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+            return null;
+        }
+
+        $expiry = is_string($expiresAt) ? strtotime($expiresAt) : false;
+
+        return $expiry !== false && $expiry <= now()->getTimestamp() ? null : $url;
+    }
+
+    private function decimalUsd(int $amount, int $unitsPerDollar, int $places): string
+    {
+        $fraction = ($amount % $unitsPerDollar) * intdiv(10 ** $places, $unitsPerDollar);
+        $digits = rtrim(str_pad((string) $fraction, $places, '0', STR_PAD_LEFT), '0');
+
+        return intdiv($amount, $unitsPerDollar).'.'.str_pad($digits, 2, '0');
+    }
+}

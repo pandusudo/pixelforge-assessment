@@ -37,6 +37,7 @@ class GenerateTest extends TestCase
 
         $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Generate')
+            ->where('latestGeneration', null)
             ->where('pricing.rates.output_tokens', 40000));
         $this->travel(4)->minutes();
         $this->get(route('generate'))->assertOk();
@@ -46,6 +47,21 @@ class GenerateTest extends TestCase
         $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('pricing.rates.output_tokens', 50000));
         Http::assertSentCount(2);
+    }
+
+    public function test_generate_opens_with_the_latest_accepted_generation_owned_by_the_user(): void
+    {
+        $owner = User::factory()->create();
+        $owner->generations()->create(['pixelforge_id' => 'gen_old', 'prompt' => 'Old prompt']);
+        $latest = $owner->generations()->create(['pixelforge_id' => 'gen_latest', 'prompt' => 'Latest prompt']);
+        $owner->generations()->create(['prompt' => 'Unconfirmed submission']);
+        User::factory()->create()->generations()->create(['pixelforge_id' => 'gen_private', 'prompt' => 'Private prompt']);
+        Http::fake([PixelforgePricing::URL => Http::response(PixelforgePricing::payload())]);
+
+        $this->actingAs($owner)->get(route('generate'))->assertInertia(fn (Assert $page) => $page
+            ->where('latestGeneration.id', $latest->id)
+            ->where('latestGeneration.prompt', 'Latest prompt')
+            ->where('latestGeneration.status', 'Queued'));
     }
 
     public function test_invalid_pricing_is_not_cached_and_the_form_remains_available(): void

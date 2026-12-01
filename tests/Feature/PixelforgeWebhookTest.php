@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\PixelforgePricing;
 use Tests\TestCase;
 
 class PixelforgeWebhookTest extends TestCase
@@ -33,6 +34,8 @@ class PixelforgeWebhookTest extends TestCase
         $this->assertDatabaseHas('pixelforge_generation_states', [
             'id' => 'gen_example',
             'status' => 'succeeded',
+            'provider_cost_nanodollars' => 373875000,
+            'actual_cost_quarter_nanodollars' => 1869375000,
         ]);
     }
 
@@ -41,24 +44,60 @@ class PixelforgeWebhookTest extends TestCase
         $this->deliver($this->generation('evt_success', 'succeeded'))->assertNoContent();
         $this->deliver($this->generation('evt_processing', 'processing'))->assertNoContent();
         $this->deliver($this->generation('evt_failure', 'failed'))->assertNoContent();
+        $this->deliver($this->generation('evt_changed', 'succeeded', [
+            'rates' => PixelforgePricing::payload('80.00')['rates'],
+        ]))->assertNoContent();
 
         $snapshot = json_decode(DB::table('pixelforge_generation_states')
             ->where('id', 'gen_example')->value('snapshot'), true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame('succeeded', $snapshot['status']);
-        $this->assertSame(280, $snapshot['usage']['output_tokens']);
-        $this->assertDatabaseCount('pixelforge_webhook_events', 3);
+        $this->assertSame('40.00', $snapshot['rates']['output_tokens']);
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'provider_cost_nanodollars' => 373875000,
+            'actual_cost_quarter_nanodollars' => 1869375000,
+        ]);
+        $this->assertDatabaseCount('pixelforge_webhook_events', 4);
     }
 
     public function test_processing_advances_to_failed_even_without_a_local_generation(): void
     {
         $this->deliver($this->generation('evt_processing', 'processing'))->assertNoContent();
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'status' => 'processing',
+            'provider_cost_nanodollars' => null,
+            'actual_cost_quarter_nanodollars' => null,
+        ]);
         $this->deliver($this->generation('evt_failure', 'failed'))->assertNoContent();
         $this->deliver($this->generation('evt_late', 'processing'))->assertNoContent();
+        $this->deliver($this->generation('evt_success', 'succeeded'))->assertNoContent();
 
         $this->assertDatabaseHas('pixelforge_generation_states', [
             'id' => 'gen_example',
             'status' => 'failed',
+            'provider_cost_nanodollars' => 0,
+            'actual_cost_quarter_nanodollars' => 0,
+        ]);
+    }
+
+    public function test_complete_success_can_fill_missing_costs(): void
+    {
+        $this->deliver($this->generation('evt_incomplete', 'succeeded', ['rates' => null]))->assertNoContent();
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'status' => 'succeeded',
+            'provider_cost_nanodollars' => null,
+            'actual_cost_quarter_nanodollars' => null,
+        ]);
+
+        $this->deliver($this->generation('evt_complete', 'succeeded'))->assertNoContent();
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'status' => 'succeeded',
+            'provider_cost_nanodollars' => 373875000,
+            'actual_cost_quarter_nanodollars' => 1869375000,
         ]);
     }
 
@@ -105,18 +144,17 @@ class PixelforgeWebhookTest extends TestCase
         $this->assertDatabaseCount('pixelforge_webhook_events', 0);
     }
 
-    private function generation(string $eventId, string $status): string
+    private function generation(string $eventId, string $status, array $overrides = []): string
     {
         return json_encode([
             'id' => $eventId,
             'type' => 'generation.'.$status,
             'data' => [
-                'object' => [
+                'object' => array_replace([
                     'id' => 'gen_example',
                     'object' => 'generation',
                     'status' => $status,
-                    'usage' => $status === 'succeeded' ? ['output_tokens' => 280] : null,
-                ],
+                ] + ($status === 'succeeded' ? PixelforgePricing::billedUsage() : ['usage' => null]), $overrides),
             ],
         ], JSON_THROW_ON_ERROR);
     }

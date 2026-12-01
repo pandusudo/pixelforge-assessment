@@ -3,6 +3,8 @@
 namespace App\Actions\Pixelforge;
 
 use App\Models\Generation;
+use App\Services\PixelforgeGenerationCost;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -10,6 +12,8 @@ use stdClass;
 class SyncGeneration
 {
     public const STATUSES = ['queued', 'processing', 'succeeded', 'failed'];
+
+    public function __construct(private PixelforgeGenerationCost $calculator) {}
 
     // The caller wraps this in the same transaction as its local submission or event write.
     public function handle(stdClass $snapshot, ?string $submissionId): void
@@ -21,12 +25,13 @@ class SyncGeneration
                 ->update(['pixelforge_id' => $snapshot->id, 'retry_at' => null]);
         }
 
+        $costs = $this->calculator->calculate($snapshot->status, $snapshot);
         $state = [
             'id' => $snapshot->id,
             'status' => $snapshot->status,
             'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
             'updated_at' => now(),
-        ];
+        ] + ($costs ?? []);
 
         $inserted = DB::table('pixelforge_generation_states')->insertOrIgnore($state);
         $earlierStatuses = match ($snapshot->status) {
@@ -38,7 +43,15 @@ class SyncGeneration
         if ($inserted === 0 && $earlierStatuses !== []) {
             DB::table('pixelforge_generation_states')
                 ->where('id', $snapshot->id)
-                ->whereIn('status', $earlierStatuses)
+                ->where(function (Builder $query) use ($earlierStatuses, $snapshot, $costs): void {
+                    $query->whereIn('status', $earlierStatuses);
+
+                    if ($costs !== null) {
+                        $query->orWhere(fn (Builder $missingCosts) => $missingCosts
+                            ->where('status', $snapshot->status)
+                            ->whereNull('actual_cost_quarter_nanodollars'));
+                    }
+                })
                 ->update($state);
         }
     }

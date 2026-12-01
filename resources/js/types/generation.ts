@@ -1,0 +1,16 @@
+export type GenerationResult = {
+    id: number;
+    prompt: string;
+    date: string;
+    status: 'Queued' | 'Processing' | 'Succeeded' | 'Failed';
+    imageUrl: string | null;
+    errorMessage: string | null;
+    estimate: { minimum: string; maximum: string } | null;
+    actualCost: string | null;
+};
+
+export function isGenerationActive(generation: GenerationResult | null) {
+    return (
+        generation?.status === 'Queued' || generation?.status === 'Processing'
+    );
+}

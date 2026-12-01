@@ -230,7 +230,10 @@ class SubmitGenerationTest extends TestCase
         $this->fakeSubmit(Http::response($this->snapshot(), 202));
 
         $accepted = $this->postJson('/generate', $submission)->assertAccepted()
-            ->assertJsonPath('history_url', '/history');
+            ->assertJsonPath('history_url', '/history')
+            ->assertJsonPath('generation.status', 'Queued')
+            ->assertJsonPath('generation.estimate.minimum', '0.023569')
+            ->assertJsonPath('generation.actualCost', null);
         $id = $accepted->json('id');
         $this->assertDatabaseHas('generations', [
             'id' => $id,
@@ -240,7 +243,12 @@ class SubmitGenerationTest extends TestCase
             'estimate_minimum_microdollars' => 23569,
             'estimate_maximum_microdollars' => 31394,
         ]);
-        $this->assertDatabaseHas('pixelforge_generation_states', ['id' => 'gen_example', 'status' => 'queued']);
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'status' => 'queued',
+            'provider_cost_nanodollars' => null,
+            'actual_cost_quarter_nanodollars' => null,
+        ]);
 
         Http::assertSent(fn (Request $request) => $request->url() === self::GENERATIONS_URL
             && $request->method() === 'POST'
@@ -271,7 +279,9 @@ class SubmitGenerationTest extends TestCase
                 throw new ConnectionException('Timed out after sending request');
             }
 
-            return Http::response($this->snapshot(), 202, ['Idempotent-Replayed' => 'true']);
+            return Http::response($this->snapshot('succeeded') + PixelforgePricing::billedUsage(), 202, [
+                'Idempotent-Replayed' => 'true',
+            ]);
         });
 
         $this->postJson('/generate', $this->submission())->assertServiceUnavailable();
@@ -281,6 +291,12 @@ class SubmitGenerationTest extends TestCase
         $this->assertCount(2, $requests);
         $this->assertSame([self::SUBMISSION_ID], $requests[0][0]);
         $this->assertSame($requests[0], $requests[1]);
+        $this->assertDatabaseHas('pixelforge_generation_states', [
+            'id' => 'gen_example',
+            'status' => 'succeeded',
+            'provider_cost_nanodollars' => 373875000,
+            'actual_cost_quarter_nanodollars' => 1869375000,
+        ]);
         Http::assertSentCount(3); // Only the first request runs pricing and moderation.
     }
 
@@ -289,9 +305,7 @@ class SubmitGenerationTest extends TestCase
         $result = $this->snapshot('succeeded') + [
             'image_url' => 'https://pixelforge.promptedit.dev/images/gen_example.png',
             'image_url_expires_at' => '2026-12-01T12:00:00Z',
-            'usage' => ['output_tokens' => 280],
-            'rates' => ['output_tokens' => '40.00'],
-        ];
+        ] + PixelforgePricing::billedUsage();
         $this->fakeSubmit(function () use ($result) {
             $event = json_encode([
                 'id' => 'evt_early',
@@ -310,13 +324,20 @@ class SubmitGenerationTest extends TestCase
             $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => 'gen_example']);
 
             return Http::response($this->snapshot(), 202);
-        });
+        }, Http::response(PixelforgePricing::payload('50.00')));
 
-        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->postJson('/generate', $this->submission([
+            'estimate' => ['minimum' => 17506, 'maximum' => 25331],
+        ]))->assertAccepted()
+            ->assertJsonPath('generation.status', 'Succeeded')
+            ->assertJsonPath('generation.imageUrl', $result['image_url'])
+            ->assertJsonPath('generation.actualCost', '0.46734375');
         $this->assertDatabaseCount('pixelforge_webhook_events', 1);
         $state = DB::table('pixelforge_generation_states')->where('id', 'gen_example')->first();
         $this->assertSame('succeeded', $state->status);
         $this->assertSame($result, json_decode($state->snapshot, true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(373875000, $state->provider_cost_nanodollars);
+        $this->assertSame(1869375000, $state->actual_cost_quarter_nanodollars);
     }
 
     public static function providerRejections(): array

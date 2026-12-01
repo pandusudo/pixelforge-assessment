@@ -6,6 +6,20 @@ class PixelforgePricing
 {
     public const URL = 'https://pixelforge.promptedit.dev/v1/pricing';
 
+    public static function billedUsage(): array
+    {
+        return [
+            'usage' => [
+                'input_text_tokens' => 115,
+                'input_image_tokens' => 1530,
+                'output_tokens' => 6450,
+                'reasoning_tokens' => 8000,
+                'total_tokens' => 16095,
+            ],
+            'rates' => self::payload()['rates'],
+        ];
+    }
+
     public static function payload(string $outputRate = '40.00'): array
     {
         return [
