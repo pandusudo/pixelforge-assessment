@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Fixtures\PixelforgePricing;
 use Tests\TestCase;
 
@@ -24,10 +26,25 @@ class PixelforgeWebhookTest extends TestCase
 
     public function test_duplicate_deliveries_record_one_event_and_one_generation(): void
     {
+        $user = User::factory()->create();
+        $user->generations()->create(['pixelforge_id' => 'gen_example', 'prompt' => 'Test image']);
+
+        $this->actingAs($user)->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->where('totalSpent', '0.00')
+            ->where('billedCount', 0)
+            ->has('charges', 0));
+
         $payload = $this->generation('evt_first', 'succeeded');
 
         $this->deliver($payload)->assertNoContent();
         $this->deliver($payload, now()->timestamp + 1)->assertNoContent();
+
+        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->component('Usage')
+            ->where('totalSpent', '0.46734375')
+            ->where('billedCount', 1)
+            ->has('charges', 1)
+            ->where('charges.0.actualCost', '0.46734375'));
 
         $this->assertDatabaseCount('pixelforge_webhook_events', 1);
         $this->assertDatabaseCount('pixelforge_generation_states', 1);

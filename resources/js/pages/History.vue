@@ -46,7 +46,7 @@ let mounted = false;
 let reloading = false;
 
 const reloadOptions = {
-    only: ['generations'],
+    only: ['generations', 'creditBalance'],
     onStart: () => {
         reloading = true;
     },

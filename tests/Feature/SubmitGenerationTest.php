@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Fixtures\PixelforgePricing;
 use Tests\TestCase;
@@ -270,6 +271,36 @@ class SubmitGenerationTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_only_one_submission_can_use_the_remaining_credit(): void
+    {
+        DB::table('users')->update(['credit_grant_quarter_nanodollars' => 21831 * 4000]);
+
+        $this->fakeSubmit(function () {
+            $this->postJson('/generate', $this->submission([
+                'submission_id' => 'dc82d15a-0c1f-4cb6-a9d8-233cf421b344',
+            ]))->assertUnprocessable()
+                ->assertJsonPath('code', 'insufficient_credit')
+                ->assertJsonPath('creditBalance.available', '0.00')
+                ->assertJsonPath('creditBalance.reserved', '0.021831');
+
+            return Http::response($this->snapshot(), 202);
+        });
+
+        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->assertDatabaseCount('generations', 1);
+    }
+
+    public function test_failed_generation_releases_all_reserved_credit(): void
+    {
+        $this->fakeSubmit(Http::response($this->snapshot('failed'), 202));
+
+        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->where('creditBalance.available', '5.00')
+            ->where('creditBalance.reserved', '0.00')
+            ->where('totalSpent', '0.00'));
+    }
+
     public function test_retry_after_timeout_replays_the_same_provider_request(): void
     {
         $requests = [];
@@ -285,8 +316,15 @@ class SubmitGenerationTest extends TestCase
         });
 
         $this->postJson('/generate', $this->submission())->assertServiceUnavailable();
-        $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => null]);
+        $this->assertDatabaseHas('generations', [
+            'submission_id' => self::SUBMISSION_ID,
+            'pixelforge_id' => null,
+            'credit_reservation_quarter_nanodollars' => 21831 * 4000,
+        ]);
         $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->where('creditBalance.available', '4.53265625')
+            ->where('creditBalance.reserved', '0.00'));
         $this->assertDatabaseCount('generations', 1);
         $this->assertCount(2, $requests);
         $this->assertSame([self::SUBMISSION_ID], $requests[0][0]);
@@ -304,7 +342,7 @@ class SubmitGenerationTest extends TestCase
     {
         $result = $this->snapshot('succeeded') + [
             'image_url' => 'https://pixelforge.promptedit.dev/images/gen_example.png',
-            'image_url_expires_at' => '2026-12-01T12:00:00Z',
+            'image_url_expires_at' => now()->addDay()->toISOString(),
         ] + PixelforgePricing::billedUsage();
         $this->fakeSubmit(function () use ($result) {
             $event = json_encode([
@@ -386,6 +424,9 @@ class SubmitGenerationTest extends TestCase
         );
 
         $this->postJson('/generate', $this->submission())->assertServiceUnavailable()->assertHeader('Retry-After', '2');
+        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->where('creditBalance.available', '5.00')
+            ->where('creditBalance.reserved', '0.00'));
         $this->travel(2)->seconds();
         $this->postJson('/generate', $this->submission())->assertConflict()
             ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25331]);

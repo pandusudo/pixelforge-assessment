@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\CreditTopUpController;
 use App\Http\Controllers\GenerateController;
 use App\Http\Controllers\GenerationHistoryController;
 use App\Http\Controllers\GenerationStatusController;
 use App\Http\Controllers\SubmitGenerationController;
+use App\Http\Controllers\UsageController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -20,7 +22,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereNumber('generation')
         ->name('generations.show');
     Route::get('history', GenerationHistoryController::class)->name('history');
-    Route::inertia('usage', 'Usage')->name('usage');
+    Route::get('usage', UsageController::class)->name('usage');
+    Route::post('usage/top-ups', CreditTopUpController::class)->name('usage.top-ups.store');
 });
 
 require __DIR__.'/settings.php';

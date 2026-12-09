@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Actions\Pixelforge\SubmitGeneration;
 use App\Models\Generation;
 use App\Models\User;
+use App\Services\GenerationCredits;
 use App\Services\PixelforgePricing;
 use App\Services\PromptModeration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +22,7 @@ class SubmitGenerationController
         private PromptModeration $moderation,
         private PixelforgePricing $pricing,
         private SubmitGeneration $submit,
+        private GenerationCredits $credits,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -115,19 +118,40 @@ class SubmitGenerationController
      */
     private function storeAndSubmit(User $user, ?Generation $generation, string $submissionId, array $payload, array $estimate): JsonResponse
     {
-        $approved = [
-            'estimate_minimum_microdollars' => $estimate['minimum'],
-            'estimate_maximum_microdollars' => $estimate['maximum'],
-            'retry_at' => null,
-        ];
+        $reservation = $estimate['maximum'] * 4000;
+        $outcome = DB::transaction(function () use ($user, $generation, $submissionId, $payload, $estimate, $reservation) {
+            $account = User::query()->lockForUpdate()->findOrFail($user->id);
+            $generation?->refresh();
 
-        if ($generation === null) {
-            $generation = $user->generations()->create($payload + $approved + ['submission_id' => $submissionId]);
-        } else {
+            if ($generation?->pixelforge_id !== null) {
+                return $generation;
+            }
+
+            $balance = $this->credits->amounts($account);
+            if ($balance['available'] < $reservation) {
+                return response()->json([
+                    'code' => 'insufficient_credit',
+                    'message' => 'Your credit balance is too low for this estimate.',
+                    'creditBalance' => $this->credits->present($balance),
+                ], 422);
+            }
+
+            $approved = [
+                'estimate_minimum_microdollars' => $estimate['minimum'],
+                'estimate_maximum_microdollars' => $estimate['maximum'],
+                'credit_reservation_quarter_nanodollars' => $reservation,
+                'retry_at' => null,
+            ];
+
+            if ($generation === null) {
+                return $account->generations()->create($payload + $approved + ['submission_id' => $submissionId]);
+            }
+
             Generation::query()->whereKey($generation->id)->whereNull('pixelforge_id')->update($approved);
-            $generation->refresh();
-        }
 
-        return $this->submit->handle($generation);
+            return $generation->refresh();
+        }, attempts: 3);
+
+        return $outcome instanceof Generation ? $this->submit->handle($outcome) : $outcome;
     }
 }

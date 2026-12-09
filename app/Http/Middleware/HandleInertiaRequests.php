@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\GenerationCredits;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,6 +42,17 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'creditBalance' => function () use ($request) {
+                $user = $request->user();
+
+                if ($user === null) {
+                    return null;
+                }
+
+                $credits = app(GenerationCredits::class);
+
+                return $credits->present($credits->amounts($user));
+            },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

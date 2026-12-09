@@ -1,4 +1,6 @@
+import { router } from '@inertiajs/vue3';
 import { onUnmounted, ref } from 'vue';
+import type { CreditBalance } from '@/composables/useCreditBalance';
 import type { Estimate, Pricing, Quality, Size } from '@/lib/generationPricing';
 import type { GenerationResult } from '@/types/generation';
 
@@ -18,6 +20,7 @@ export function useGenerationSubmission() {
     const isGenerating = ref(false);
     const isRetryCoolingDown = ref(false);
     const promptError = ref('');
+    const canRetry = ref(false);
     const formError = ref('');
     const updatedPricing = ref<Pricing | null>(null);
     const pendingEstimate = ref<Estimate | null>(null);
@@ -27,6 +30,7 @@ export function useGenerationSubmission() {
 
     function resetSubmission() {
         submissionId = undefined;
+        canRetry.value = false;
         pendingEstimate.value = null;
         formError.value = '';
     }
@@ -66,6 +70,14 @@ export function useGenerationSubmission() {
                 signal: request.signal,
             });
             const body = await response.json();
+            canRetry.value = body.code === 'submission_unconfirmed';
+
+            if (body.code === 'insufficient_credit' && body.creditBalance) {
+                router.replaceProp(
+                    'creditBalance',
+                    body.creditBalance as CreditBalance,
+                );
+            }
 
             if (response.status === 202) {
                 resetSubmission();
@@ -98,10 +110,14 @@ export function useGenerationSubmission() {
             }
         } catch {
             if (!request.signal.aborted) {
+                canRetry.value = true;
                 formError.value = unavailableMessage;
             }
         } finally {
             isGenerating.value = false;
+            if (!request.signal.aborted) {
+                router.reload({ only: ['creditBalance'] });
+            }
         }
     }
 
@@ -113,6 +129,7 @@ export function useGenerationSubmission() {
     return {
         isGenerating,
         isRetryCoolingDown,
+        canRetry,
         promptError,
         formError,
         updatedPricing,

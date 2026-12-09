@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { Image, Wallet } from '@lucide/vue';
-import { generations } from '@/lib/demo-generations';
+import CreditCheckout from '@/components/CreditCheckout.vue';
+import { useCreditBalance } from '@/composables/useCreditBalance';
 import { usage } from '@/routes';
 
 defineOptions({
@@ -10,9 +11,12 @@ defineOptions({
     },
 });
 
-const billedGenerations = generations.filter(
-    (generation) => generation.status === 'Succeeded',
-);
+const creditBalance = useCreditBalance();
+defineProps<{
+    totalSpent: string;
+    billedCount: number;
+    charges: { id: number; date: string; prompt: string; actualCost: string }[];
+}>();
 </script>
 
 <template>
@@ -22,9 +26,25 @@ const billedGenerations = generations.filter(
         <header class="mb-8 space-y-2">
             <h1 class="text-3xl font-semibold tracking-tight">Usage</h1>
             <p class="text-sm text-muted-foreground">
-                Sample image generation charges in US dollars.
+                Your image generation charges in US dollars.
             </p>
         </header>
+
+        <dl v-if="creditBalance" class="mb-4 grid gap-4 sm:grid-cols-2">
+            <div class="rounded-xl border bg-card p-5">
+                <dt class="text-sm text-muted-foreground">Available credit</dt>
+                <dd class="mt-2 text-2xl font-semibold tabular-nums">
+                    ${{ creditBalance.available }}
+                </dd>
+                <CreditCheckout />
+            </div>
+            <div class="rounded-xl border bg-card p-5">
+                <dt class="text-sm text-muted-foreground">Reserved credit</dt>
+                <dd class="mt-2 text-2xl font-semibold tabular-nums">
+                    ${{ creditBalance.reserved }}
+                </dd>
+            </div>
+        </dl>
 
         <dl class="mb-8 grid gap-4 sm:grid-cols-2">
             <div class="rounded-xl border bg-card p-5 text-card-foreground">
@@ -37,7 +57,7 @@ const billedGenerations = generations.filter(
                 <dd
                     class="mt-3 text-2xl font-semibold tracking-tight tabular-nums"
                 >
-                    $0.046125
+                    ${{ totalSpent }}
                     <span class="text-sm font-medium text-muted-foreground"
                         >USD</span
                     >
@@ -53,7 +73,7 @@ const billedGenerations = generations.filter(
                 <dd
                     class="mt-3 text-2xl font-semibold tracking-tight tabular-nums"
                 >
-                    {{ billedGenerations.length }}
+                    {{ billedCount }}
                 </dd>
             </div>
         </dl>
@@ -92,10 +112,15 @@ const billedGenerations = generations.filter(
                         </tr>
                     </thead>
                     <tbody class="divide-y">
-                        <tr
-                            v-for="generation in billedGenerations"
-                            :key="generation.id"
-                        >
+                        <tr v-if="charges.length === 0">
+                            <td
+                                colspan="3"
+                                class="px-5 py-4 text-muted-foreground"
+                            >
+                                No generation charges yet.
+                            </td>
+                        </tr>
+                        <tr v-for="generation in charges" :key="generation.id">
                             <td
                                 class="px-5 py-4 align-top whitespace-nowrap text-muted-foreground"
                             >
@@ -107,7 +132,7 @@ const billedGenerations = generations.filter(
                             <td
                                 class="px-5 py-4 text-right align-top font-medium whitespace-nowrap tabular-nums"
                             >
-                                {{ generation.actualCost.replace(' USD', '') }}
+                                {{ generation.actualCost }}
                             </td>
                         </tr>
                     </tbody>

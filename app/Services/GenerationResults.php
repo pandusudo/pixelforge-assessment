@@ -49,7 +49,7 @@ class GenerationResults
             ] : null,
             'actualCost' => match (true) {
                 $status === 'failed' => '0.00',
-                $status === 'succeeded' && $actual !== null => $this->decimalUsd($actual, 4000000000, 11),
+                $status === 'succeeded' && $actual !== null => $this->actualCostUsd($actual),
                 default => null,
             },
         ];
@@ -65,6 +65,11 @@ class GenerationResults
         $expiry = is_string($expiresAt) ? strtotime($expiresAt) : false;
 
         return $expiry !== false && $expiry <= now()->getTimestamp() ? null : $url;
+    }
+
+    public function actualCostUsd(int $amount): string
+    {
+        return $this->decimalUsd($amount, 4000000000, 11);
     }
 
     private function decimalUsd(int $amount, int $unitsPerDollar, int $places): string

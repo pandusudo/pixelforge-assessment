@@ -23,6 +23,11 @@ class SubmitGeneration
 
         $key = config('services.pixelforge.key');
         if (! is_string($key) || trim($key) === '') {
+            Generation::query()->whereKey($generation->id)->whereNull('pixelforge_id')->update([
+                'credit_reservation_quarter_nanodollars' => null,
+                'retry_at' => now(),
+            ]);
+
             return response()->json(['message' => 'Image generation is unavailable. Try again shortly.'], 503);
         }
 
@@ -77,6 +82,7 @@ class SubmitGeneration
         }
 
         return response()->json([
+            'code' => 'submission_unconfirmed',
             'message' => 'We could not confirm your submission. Retry to check the same request.',
         ], 503);
     }
@@ -105,6 +111,7 @@ class SubmitGeneration
             ctype_digit($response->header('Retry-After')) ? (int) $response->header('Retry-After') : $defaultDelay,
         );
         Generation::query()->whereKey($generation->id)->whereNull('pixelforge_id')->update([
+            'credit_reservation_quarter_nanodollars' => null,
             'retry_at' => now()->addSeconds($retryAfter ?? 0),
         ]);
 

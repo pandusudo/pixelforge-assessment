@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+import { Wallet } from '@lucide/vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { useCreditBalance } from '@/composables/useCreditBalance';
+import { usage } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
+
+const creditBalance = useCreditBalance();
 
 withDefaults(
     defineProps<{
@@ -23,5 +29,15 @@ withDefaults(
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </template>
         </div>
+        <Link
+            v-if="creditBalance"
+            :href="usage()"
+            class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-md px-2 py-1 text-sm font-medium tabular-nums hover:bg-accent"
+            :aria-label="`Credit balance: ${creditBalance.available} US dollars. View Usage.`"
+        >
+            <Wallet class="size-4" aria-hidden="true" />
+            <span class="hidden sm:inline">Credit balance</span>
+            <span>${{ creditBalance.available }}</span>
+        </Link>
     </header>
 </template>

@@ -3,6 +3,7 @@
 namespace App\Actions\Pixelforge;
 
 use App\Models\Generation;
+use App\Models\User;
 use App\Services\PixelforgeGenerationCost;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,16 @@ class SyncGeneration
     // The caller wraps this in the same transaction as its local submission or event write.
     public function handle(stdClass $snapshot, ?string $submissionId): void
     {
-        if ($submissionId !== null && Str::isUuid($submissionId)) {
+        $hasSubmissionId = $submissionId !== null && Str::isUuid($submissionId);
+        $ownerId = Generation::query()->where('pixelforge_id', $snapshot->id)
+            ->when($hasSubmissionId, fn ($query) => $query->orWhere('submission_id', $submissionId))
+            ->value('user_id');
+
+        if ($ownerId !== null) {
+            User::query()->lockForUpdate()->find($ownerId);
+        }
+
+        if ($hasSubmissionId) {
             Generation::query()
                 ->where('submission_id', $submissionId)
                 ->whereNull('pixelforge_id')

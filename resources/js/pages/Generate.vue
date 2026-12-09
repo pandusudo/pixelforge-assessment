@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { LoaderCircle, Plus, Sparkles, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
@@ -16,6 +16,7 @@ import {
     maxPromptLength,
     useGenerationSubmission,
 } from '@/composables/useGenerationSubmission';
+import { useCreditBalance } from '@/composables/useCreditBalance';
 import { useGenerationStatus } from '@/composables/useGenerationStatus';
 import {
     estimateGenerationCost,
@@ -26,7 +27,7 @@ import {
     type Size,
     sizeOptions,
 } from '@/lib/generationPricing';
-import { generate, history } from '@/routes';
+import { generate, history, usage } from '@/routes';
 import type { GenerationResult } from '@/types/generation';
 
 defineOptions({
@@ -52,6 +53,7 @@ const referenceImages = ref<{ id: number; url: string }[]>([]);
 const {
     isGenerating,
     isRetryCoolingDown,
+    canRetry,
     promptError,
     formError,
     updatedPricing,
@@ -86,10 +88,33 @@ const estimatedCost = computed(() => {
     );
 });
 
+const creditBalance = useCreditBalance();
+const insufficientCredit = computed(() => {
+    if (canRetry.value || !creditBalance.value || !estimatedCost.value) {
+        return false;
+    }
+
+    const [dollars, fraction = ''] = creditBalance.value.available.split('.');
+    const availableMicrodollars =
+        Number(dollars) * 1_000_000 +
+        Number(fraction.padEnd(6, '0').slice(0, 6));
+
+    return availableMicrodollars < estimatedCost.value.maximum;
+});
+
+watch(
+    () => result.value?.status,
+    (status) => {
+        if (status === 'Succeeded' || status === 'Failed') {
+            router.reload({ only: ['creditBalance'] });
+        }
+    },
+);
+
 watch([trimmedPrompt, size, quality, referenceUrls], resetSubmission);
 
 async function submit() {
-    if (waiting.value) {
+    if (waiting.value || insufficientCredit.value) {
         return;
     }
 
@@ -261,6 +286,23 @@ function removeReferenceImage(index: number) {
 
                 <div class="space-y-1 rounded-lg border bg-muted/50 p-3">
                     <p class="text-sm font-medium">Estimated cost</p>
+                    <p
+                        v-if="creditBalance"
+                        class="text-sm text-muted-foreground"
+                    >
+                        Available credit: ${{ creditBalance.available }}
+                    </p>
+                    <p
+                        v-if="insufficientCredit"
+                        role="status"
+                        class="text-sm text-destructive"
+                    >
+                        Your credit balance is too low. Choose lower-cost
+                        settings or
+                        <Link :href="usage()" class="underline"
+                            >Buy credits</Link
+                        >.
+                    </p>
                     <output
                         class="block text-lg font-semibold tabular-nums"
                         aria-live="polite"
@@ -299,6 +341,7 @@ function removeReferenceImage(index: number) {
                         promptLength > maxPromptLength ||
                         isGenerating ||
                         isRetryCoolingDown ||
+                        insufficientCredit ||
                         waiting
                     "
                 >
