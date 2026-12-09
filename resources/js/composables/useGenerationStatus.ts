@@ -1,10 +1,18 @@
 import { router } from '@inertiajs/vue3';
 import { useDocumentVisibility } from '@vueuse/core';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+    type Ref,
+} from 'vue';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 export function useGenerationStatus(
     serverGenerations: () => GenerationResult[],
+    currentGenerationId: Readonly<Ref<number | null>>,
 ) {
     const accepted = ref<GenerationResult[]>([]);
     const statusError = ref('');
@@ -52,6 +60,14 @@ export function useGenerationStatus(
 
         router.reload({
             only: ['generations', 'creditBalance'],
+            headers:
+                currentGenerationId.value === null
+                    ? undefined
+                    : {
+                          'X-Current-Generation': String(
+                              currentGenerationId.value,
+                          ),
+                      },
             onCancelToken: (token) => {
                 cancel = () => token.cancel();
             },

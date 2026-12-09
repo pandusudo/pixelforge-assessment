@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import DashboardPage from '@/components/DashboardPage.vue';
-import { Images } from '@lucide/vue';
+import { Images, LoaderCircle } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import GenerationComposer from '@/components/GenerationComposer.vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
@@ -26,8 +26,17 @@ const props = defineProps<{
     pricing: Pricing | null;
     generations: GenerationResult[];
 }>();
+const currentGenerationId = ref<number | null>(null);
 const { generations, statusError, track, refresh, cancelRefresh } =
-    useGenerationStatus(() => props.generations);
+    useGenerationStatus(() => props.generations, currentGenerationId);
+const currentGeneration = computed(() =>
+    generations.value.find(({ id }) => id === currentGenerationId.value),
+);
+const recentGenerations = computed(() =>
+    generations.value
+        .filter(({ id }) => id !== currentGenerationId.value)
+        .slice(0, 3),
+);
 
 const prompt = ref('');
 const size = ref<Size>('1024x1024');
@@ -113,6 +122,7 @@ async function submit() {
         return;
     }
 
+    currentGenerationId.value = null;
     cancelRefresh();
     const generation = await submitGeneration({
         prompt: trimmedPrompt.value,
@@ -123,6 +133,7 @@ async function submit() {
     });
     if (generation) {
         track(generation);
+        currentGenerationId.value = generation.id;
     }
     refresh();
 }
@@ -150,6 +161,43 @@ async function submit() {
             @submit="submit"
         />
 
+        <p
+            v-if="statusError"
+            role="status"
+            class="text-sm text-muted-foreground"
+        >
+            {{ statusError }}
+        </p>
+
+        <section
+            v-if="currentGeneration || isGenerating"
+            aria-labelledby="current-generation-title"
+            class="min-w-0 space-y-3"
+        >
+            <h2 id="current-generation-title" class="text-base font-semibold">
+                Current generation
+            </h2>
+            <GenerationResultCard
+                v-if="currentGeneration"
+                :key="currentGeneration.id"
+                :generation="currentGeneration"
+                class="mx-auto w-full max-w-xl"
+                workspace
+                @reuse="reusePrompt(currentGeneration)"
+            />
+            <div
+                v-else
+                role="status"
+                class="studio-panel mx-auto flex w-full max-w-xl items-center justify-center gap-2 p-5 text-sm text-muted-foreground"
+            >
+                <LoaderCircle
+                    class="size-4 motion-safe:animate-spin"
+                    aria-hidden="true"
+                />
+                Submitting prompt…
+            </div>
+        </section>
+
         <section aria-labelledby="generations-title" class="min-w-0 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="generations-title" class="text-base font-semibold">
@@ -159,21 +207,14 @@ async function submit() {
                     <Link :href="history()">View history</Link>
                 </Button>
             </div>
-            <p
-                v-if="statusError"
-                role="status"
-                class="text-sm text-muted-foreground"
-            >
-                {{ statusError }}
-            </p>
             <div
-                v-if="!generations.length"
+                v-if="!recentGenerations.length"
                 class="studio-panel grid min-h-40 place-content-center justify-items-center gap-2 p-5 text-center"
             >
                 <Images class="size-5 text-primary" aria-hidden="true" />
-                <p class="text-sm font-medium">No generations yet</p>
+                <p class="text-sm font-medium">No recent generations</p>
                 <p class="text-sm text-muted-foreground">
-                    Images you generate will appear here.
+                    Earlier generations will appear here.
                 </p>
             </div>
             <div
@@ -181,7 +222,7 @@ async function submit() {
                 class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3"
             >
                 <GenerationResultCard
-                    v-for="generation in generations"
+                    v-for="generation in recentGenerations"
                     :key="generation.id"
                     :generation="generation"
                     workspace

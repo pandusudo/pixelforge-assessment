@@ -17,14 +17,21 @@ class GenerateController
             'generations' => function () use ($request, $results) {
                 $query = $results->query($request->user()->id);
                 $terminalStatuses = ['succeeded', 'failed'];
-                $recent = (clone $query)->select('generations.id')
-                    ->whereIn('states.status', $terminalStatuses)
-                    ->orderByDesc('states.updated_at')->latest('generations.id')->limit(5);
+                // The current generation occupies one slot while the workspace shows three others.
+                $recent = (clone $query)->select('generations.id')->latest('generations.id')->limit(4);
+                $currentId = filter_var($request->header('X-Current-Generation'), FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1],
+                ]);
 
-                return $query->where(fn ($visible) => $visible
-                    ->whereNull('states.status')
-                    ->orWhereNotIn('states.status', $terminalStatuses)
-                    ->orWhereIn('generations.id', $recent))
+                return $query->where(function ($visible) use ($terminalStatuses, $recent, $currentId) {
+                    $visible->whereNull('states.status')
+                        ->orWhereNotIn('states.status', $terminalStatuses)
+                        ->orWhereIn('generations.id', $recent);
+
+                    if ($currentId !== false) {
+                        $visible->orWhere('generations.id', $currentId);
+                    }
+                })
                     ->latest('generations.id')->get()->map($results->present(...));
             },
         ]);
