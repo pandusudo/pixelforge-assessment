@@ -37,6 +37,8 @@ class GenerationResults
             'prompt' => $generation->prompt,
             'date' => $generation->created_at->toDateString(),
             'status' => ucfirst($status),
+            'delayed' => in_array($status, ['queued', 'processing'], true)
+                && $generation->created_at->lte(now()->subMinutes(2)),
             'imageUrl' => $status === 'succeeded' ? $this->imageUrl($snapshot->image_url ?? null, $snapshot->image_url_expires_at ?? null) : null,
             'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? null) {
                 'generation_failed' => 'Pixelforge could not generate an image from this prompt.',

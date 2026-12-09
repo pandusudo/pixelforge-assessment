@@ -1,7 +1,7 @@
 export const sizeOptions = [
-    { value: '1024x1024', label: 'Square (1024 × 1024)' },
-    { value: '1536x1024', label: 'Landscape (1536 × 1024)' },
-    { value: '1024x1536', label: 'Portrait (1024 × 1536)' },
+    { value: '1024x1024', label: 'Square' },
+    { value: '1536x1024', label: 'Landscape' },
+    { value: '1024x1536', label: 'Portrait' },
 ] as const;
 
 export const qualityOptions = {

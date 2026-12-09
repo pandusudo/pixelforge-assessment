@@ -3,6 +3,7 @@ export type GenerationResult = {
     prompt: string;
     date: string;
     status: 'Queued' | 'Processing' | 'Succeeded' | 'Failed';
+    delayed: boolean;
     imageUrl: string | null;
     errorMessage: string | null;
     estimate: { minimum: string; maximum: string } | null;

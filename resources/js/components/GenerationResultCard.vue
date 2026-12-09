@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { CircleAlert, Clock3, ImageOff, LoaderCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { Button } from '@/components/ui/button';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
-const props = defineProps<{ generation: GenerationResult }>();
+const props = defineProps<{
+    generation: GenerationResult;
+    latest?: boolean;
+    reuseDisabled?: boolean;
+}>();
+defineEmits<{ reuse: [] }>();
 const failedImageUrl = ref<string | null>(null);
 
 const statusStyles = {
@@ -42,18 +48,32 @@ const actual = computed(() => {
         class="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
     >
         <div
-            class="grid aspect-[4/3] place-items-center bg-muted/60 text-center text-muted-foreground"
+            :class="latest ? 'min-h-32' : 'aspect-[4/3]'"
+            class="grid place-items-center bg-muted/60 text-center text-muted-foreground"
         >
             <img
                 v-if="image"
                 :key="image"
                 :src="image"
                 :alt="generation.prompt"
-                class="size-full max-h-full min-h-0 object-contain"
+                class="w-full object-contain"
+                :class="latest ? 'max-h-[60vh]' : 'h-full max-h-full min-h-0'"
                 @error="failedImageUrl = image"
             />
-            <div v-else class="space-y-2 p-4">
-                <template v-if="generation.status === 'Queued'">
+            <div
+                v-else
+                :role="latest ? 'status' : undefined"
+                class="space-y-2 p-4"
+            >
+                <template v-if="generation.delayed">
+                    <Clock3 class="mx-auto size-6" aria-hidden="true" />
+                    <p class="text-sm">
+                        This is taking longer than usual.<span v-if="latest">
+                            You can leave and check History later.</span
+                        >
+                    </p>
+                </template>
+                <template v-else-if="generation.status === 'Queued'">
                     <Clock3 class="mx-auto size-6" aria-hidden="true" />
                     <p class="text-sm">Waiting in queue</p>
                 </template>
@@ -74,7 +94,51 @@ const actual = computed(() => {
                 </template>
             </div>
         </div>
-        <div class="flex flex-1 flex-col gap-3 p-4">
+        <template v-if="latest">
+            <div v-if="!isGenerationActive(generation)" class="space-y-3 p-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm">
+                        Actual cost (USD)
+                        <strong class="tabular-nums">{{ actual }}</strong>
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :disabled="reuseDisabled"
+                        @click="$emit('reuse')"
+                        >Reuse prompt</Button
+                    >
+                </div>
+                <details class="border-t pt-3 text-sm">
+                    <summary class="cursor-pointer font-medium">
+                        Details
+                    </summary>
+                    <dl class="mt-3 grid gap-2 text-muted-foreground">
+                        <div>
+                            <dt>Prompt</dt>
+                            <dd
+                                class="wrap-anywhere whitespace-pre-wrap text-foreground"
+                            >
+                                {{ generation.prompt }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Created</dt>
+                            <dd>
+                                <time :datetime="generation.date">{{
+                                    generation.date
+                                }}</time>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Estimated cost (USD)</dt>
+                            <dd>{{ estimate }}</dd>
+                        </div>
+                    </dl>
+                </details>
+            </div>
+        </template>
+        <div v-else class="flex flex-1 flex-col gap-3 p-4">
             <div class="flex items-center justify-between gap-2">
                 <span
                     class="rounded-full px-2.5 py-1 text-xs font-medium"
