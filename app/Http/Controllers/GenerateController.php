@@ -14,10 +14,18 @@ class GenerateController
     {
         return Inertia::render('Generate', [
             'pricing' => fn () => $pricing->cached(),
-            'latestGeneration' => function () use ($request, $results) {
-                $latest = $results->query($request->user()->id)->latest('generations.id')->first();
+            'generations' => function () use ($request, $results) {
+                $query = $results->query($request->user()->id);
+                $terminalStatuses = ['succeeded', 'failed'];
+                $recent = (clone $query)->select('generations.id')
+                    ->whereIn('states.status', $terminalStatuses)
+                    ->orderByDesc('states.updated_at')->latest('generations.id')->limit(5);
 
-                return $latest === null ? null : $results->present($latest);
+                return $query->where(fn ($visible) => $visible
+                    ->whereNull('states.status')
+                    ->orWhereNotIn('states.status', $terminalStatuses)
+                    ->orWhereIn('generations.id', $recent))
+                    ->latest('generations.id')->get()->map($results->present(...));
             },
         ]);
     }

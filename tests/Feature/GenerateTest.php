@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Fixtures\PixelforgePricing;
@@ -37,7 +38,7 @@ class GenerateTest extends TestCase
 
         $this->get(route('generate'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Generate')
-            ->where('latestGeneration', null)
+            ->has('generations', 0)
             ->where('pricing.rates.output_tokens', 40000));
         $this->travel(4)->minutes();
         $this->get(route('generate'))->assertOk();
@@ -49,19 +50,33 @@ class GenerateTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_generate_opens_with_the_latest_accepted_generation_owned_by_the_user(): void
+    public function test_generate_opens_with_all_active_and_five_most_recent_terminal_generations_owned_by_the_user(): void
     {
         $owner = User::factory()->create();
         $owner->generations()->create(['pixelforge_id' => 'gen_old', 'prompt' => 'Old prompt']);
         $latest = $owner->generations()->create(['pixelforge_id' => 'gen_latest', 'prompt' => 'Latest prompt']);
         $owner->generations()->create(['prompt' => 'Unconfirmed submission']);
         User::factory()->create()->generations()->create(['pixelforge_id' => 'gen_private', 'prompt' => 'Private prompt']);
+        foreach (range(1, 6) as $index) {
+            $providerId = "gen_done_{$index}";
+            $owner->generations()->create(['pixelforge_id' => $providerId, 'prompt' => "Result {$index}"]);
+            DB::table('pixelforge_generation_states')->insert([
+                'id' => $providerId,
+                'status' => $index === 6 ? 'failed' : 'succeeded',
+                'snapshot' => '{}',
+                'updated_at' => now()->subMinutes($index === 1 ? 0 : $index),
+            ]);
+        }
+
         Http::fake([PixelforgePricing::URL => Http::response(PixelforgePricing::payload())]);
 
         $this->actingAs($owner)->get(route('generate'))->assertInertia(fn (Assert $page) => $page
-            ->where('latestGeneration.id', $latest->id)
-            ->where('latestGeneration.prompt', 'Latest prompt')
-            ->where('latestGeneration.status', 'Queued'));
+            ->has('generations', 7)
+            ->where('generations.0.prompt', 'Result 5')
+            ->where('generations.4.prompt', 'Result 1')
+            ->where('generations.5.id', $latest->id)
+            ->where('generations.5.status', 'Queued')
+            ->where('generations.6.prompt', 'Old prompt'));
     }
 
     public function test_invalid_pricing_is_not_cached_and_the_form_remains_available(): void

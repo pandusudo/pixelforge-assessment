@@ -1,86 +1,110 @@
+import { router } from '@inertiajs/vue3';
 import { useDocumentVisibility } from '@vueuse/core';
-import { computed, onMounted, ref, watch } from 'vue';
-import { show } from '@/routes/generations';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
-export function useGenerationStatus(initial: GenerationResult | null) {
-    const result = ref(initial);
-    const visibility = useDocumentVisibility();
+export function useGenerationStatus(
+    serverGenerations: () => GenerationResult[],
+) {
+    const accepted = ref<GenerationResult[]>([]);
     const statusError = ref('');
-    const waiting = computed(() => isGenerationActive(result.value));
+    const visibility = useDocumentVisibility();
+    const generations = computed(() => {
+        const byId = new Map(
+            accepted.value.map((generation) => [generation.id, generation]),
+        );
+        for (const generation of serverGenerations()) {
+            byId.set(generation.id, generation);
+        }
+
+        return [...byId.values()].sort((a, b) => b.id - a.id);
+    });
+    const hasActive = computed(() =>
+        generations.value.some(isGenerationActive),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: (() => void) | undefined;
+    let paused = false;
+    let mounted = false;
+
+    function schedule() {
+        clearTimeout(timer);
+        if (
+            mounted &&
+            !paused &&
+            visibility.value === 'visible' &&
+            (hasActive.value || statusError.value)
+        ) {
+            timer = setTimeout(refresh, 3000);
+        }
+    }
+
+    function refresh() {
+        clearTimeout(timer);
+        paused = false;
+        if (!mounted || cancel) return;
+
+        function refreshFailed() {
+            statusError.value =
+                'Could not refresh generations. Retrying shortly.';
+            return false as const;
+        }
+
+        router.reload({
+            only: ['generations', 'creditBalance'],
+            onCancelToken: (token) => {
+                cancel = () => token.cancel();
+            },
+            onSuccess: () => {
+                statusError.value = '';
+                const ids = new Set(serverGenerations().map(({ id }) => id));
+                accepted.value = accepted.value.filter(
+                    ({ id }) => !ids.has(id),
+                );
+            },
+            onHttpException: refreshFailed,
+            onNetworkError: refreshFailed,
+            onFinish: () => {
+                cancel = undefined;
+                schedule();
+            },
+        });
+    }
+
+    function cancelRefresh() {
+        paused = true;
+        clearTimeout(timer);
+        cancel?.();
+        cancel = undefined;
+    }
 
     onMounted(() => {
-        watch(
-            [() => result.value?.id, waiting, visibility],
-            ([id, active, tab], _previous, onCleanup) => {
-                if (id === undefined || !active || tab !== 'visible') {
-                    return;
-                }
+        mounted = true;
+        schedule();
+        watch(visibility, (tab) => {
+            if (
+                tab === 'visible' &&
+                !paused &&
+                (hasActive.value || statusError.value)
+            ) {
+                refresh();
+            } else {
+                clearTimeout(timer);
+            }
+        });
+    });
 
-                const url = show.url(id);
-                let disposed = false;
-                let nextPoll: ReturnType<typeof setTimeout>;
-                let request: AbortController;
-
-                async function poll() {
-                    request = new AbortController();
-                    const timeout = setTimeout(() => request.abort(), 10_000);
-                    let retry = true;
-
-                    try {
-                        const response = await fetch(url, {
-                            headers: { Accept: 'application/json' },
-                            signal: request.signal,
-                        });
-
-                        if ([401, 403, 404, 419].includes(response.status)) {
-                            retry = false;
-                            if (!disposed) {
-                                statusError.value =
-                                    'Status is unavailable. Reopen this page to check again.';
-                            }
-                            return;
-                        }
-
-                        if (!response.ok) {
-                            throw new Error('Status request failed');
-                        }
-
-                        const current: GenerationResult = await response.json();
-                        if (!disposed) {
-                            result.value = current;
-                            statusError.value = '';
-                            retry = isGenerationActive(current);
-                        }
-                    } catch {
-                        if (!disposed) {
-                            statusError.value =
-                                'Could not refresh the status. Retrying shortly.';
-                        }
-                    } finally {
-                        clearTimeout(timeout);
-                        if (!disposed && retry) {
-                            nextPoll = setTimeout(poll, 3000);
-                        }
-                    }
-                }
-
-                onCleanup(() => {
-                    disposed = true;
-                    clearTimeout(nextPoll);
-                    request.abort();
-                });
-
-                void poll();
-            },
-            { immediate: true },
-        );
+    onBeforeUnmount(() => {
+        mounted = false;
+        cancelRefresh();
     });
 
     function track(generation: GenerationResult) {
-        statusError.value = '';
-        result.value = generation;
+        accepted.value = [
+            generation,
+            ...accepted.value.filter(({ id }) => id !== generation.id),
+        ];
     }
 
-    return { result, waiting, statusError, track };
+    return { generations, statusError, track, refresh, cancelRefresh };
 }

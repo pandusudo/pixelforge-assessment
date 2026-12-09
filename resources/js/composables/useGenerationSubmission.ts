@@ -115,9 +115,6 @@ export function useGenerationSubmission() {
             }
         } finally {
             isGenerating.value = false;
-            if (!request.signal.aborted) {
-                router.reload({ only: ['creditBalance'] });
-            }
         }
     }
 

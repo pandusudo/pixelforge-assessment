@@ -6,7 +6,7 @@ import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 const props = defineProps<{
     generation: GenerationResult;
-    latest?: boolean;
+    workspace?: boolean;
     reuseDisabled?: boolean;
 }>();
 defineEmits<{ reuse: [] }>();
@@ -47,8 +47,13 @@ const actual = computed(() => {
     <div
         class="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
     >
+        <p v-if="workspace" class="border-b px-4 py-3 text-sm font-medium">
+            <span class="line-clamp-2 wrap-anywhere">{{
+                generation.prompt
+            }}</span>
+        </p>
         <div
-            :class="latest ? 'min-h-32' : 'aspect-[4/3]'"
+            :class="workspace ? 'min-h-32' : 'aspect-[4/3]'"
             class="grid place-items-center bg-muted/60 text-center text-muted-foreground"
         >
             <img
@@ -57,19 +62,21 @@ const actual = computed(() => {
                 :src="image"
                 :alt="generation.prompt"
                 class="w-full object-contain"
-                :class="latest ? 'max-h-[60vh]' : 'h-full max-h-full min-h-0'"
+                :class="
+                    workspace ? 'max-h-[60vh]' : 'h-full max-h-full min-h-0'
+                "
                 @error="failedImageUrl = image"
             />
             <div
                 v-else
-                :role="latest ? 'status' : undefined"
+                :role="workspace ? 'status' : undefined"
                 class="space-y-2 p-4"
             >
                 <template v-if="generation.delayed">
                     <Clock3 class="mx-auto size-6" aria-hidden="true" />
                     <p class="text-sm">
-                        This is taking longer than usual.<span v-if="latest">
-                            You can leave and check History later.</span
+                        This is taking longer than usual.<span v-if="workspace">
+                            You can check History later.</span
                         >
                     </p>
                 </template>
@@ -94,7 +101,7 @@ const actual = computed(() => {
                 </template>
             </div>
         </div>
-        <template v-if="latest">
+        <template v-if="workspace">
             <div v-if="!isGenerationActive(generation)" class="space-y-3 p-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <p class="text-sm">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, nextTick, ref, watch } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 import GenerationComposer from '@/components/GenerationComposer.vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import {
     type Size,
 } from '@/lib/generationPricing';
 import { generate, history } from '@/routes';
-import type { GenerationResult } from '@/types/generation';
+import { type GenerationResult } from '@/types/generation';
 
 defineOptions({
     layout: {
@@ -28,11 +28,10 @@ defineOptions({
 
 const props = defineProps<{
     pricing: Pricing | null;
-    latestGeneration: GenerationResult | null;
+    generations: GenerationResult[];
 }>();
-const { result, waiting, statusError, track } = useGenerationStatus(
-    props.latestGeneration,
-);
+const { generations, statusError, track, refresh, cancelRefresh } =
+    useGenerationStatus(() => props.generations);
 
 const prompt = ref('');
 const size = ref<Size>('1024x1024');
@@ -85,23 +84,10 @@ const insufficientCredit = computed(() => {
     return availableMicrodollars < estimatedCost.value.maximum;
 });
 
-watch(
-    () => result.value?.status,
-    (status) => {
-        if (status === 'Succeeded' || status === 'Failed') {
-            router.reload({ only: ['creditBalance'] });
-        }
-    },
-);
-
 watch([trimmedPrompt, size, quality, referenceUrls], resetSubmission);
 watch(prompt, () => {
     promptError.value = '';
 });
-
-const waitingForRecentGeneration = computed(
-    () => waiting.value && !result.value?.delayed,
-);
 
 const submitDisabled = computed(
     () =>
@@ -109,27 +95,21 @@ const submitDisabled = computed(
         promptLength.value > maxPromptLength ||
         isGenerating.value ||
         isRetryCoolingDown.value ||
-        insufficientCredit.value ||
-        waitingForRecentGeneration.value,
+        insufficientCredit.value,
 );
 
 const submitLabel = computed(() => {
     if (isGenerating.value) return 'Submitting…';
     if (isRetryCoolingDown.value) return 'Waiting to retry…';
-    if (waitingForRecentGeneration.value) return 'Generating…';
     if (pendingEstimate.value) return 'Confirm estimate';
 
     return 'Generate image';
 });
 
 const composer = ref<InstanceType<typeof GenerationComposer> | null>(null);
-const resultSection = ref<HTMLElement | null>(null);
-
-function reusePrompt() {
-    if (result.value) {
-        prompt.value = result.value.prompt;
-        composer.value?.focusPrompt();
-    }
+function reusePrompt(generation: GenerationResult) {
+    prompt.value = generation.prompt;
+    composer.value?.focusPrompt();
 }
 
 async function submit() {
@@ -137,6 +117,7 @@ async function submit() {
         return;
     }
 
+    cancelRefresh();
     const generation = await submitGeneration({
         prompt: trimmedPrompt.value,
         size: size.value,
@@ -146,9 +127,8 @@ async function submit() {
     });
     if (generation) {
         track(generation);
-        await nextTick();
-        resultSection.value?.scrollIntoView({ block: 'nearest' });
     }
+    refresh();
 }
 </script>
 
@@ -184,27 +164,13 @@ async function submit() {
         />
 
         <section
-            v-if="result"
-            ref="resultSection"
-            aria-labelledby="latest-image-title"
-            class="scroll-mt-4 space-y-3"
+            v-if="generations.length"
+            aria-labelledby="generations-title"
+            class="space-y-3"
         >
-            <h2 id="latest-image-title" class="text-lg font-semibold">
-                Latest image
+            <h2 id="generations-title" class="text-lg font-semibold">
+                Generations
             </h2>
-            <GenerationResultCard
-                latest
-                :reuse-disabled="isGenerating"
-                @reuse="reusePrompt"
-                :key="result.id"
-                :generation="result"
-            />
-            <p
-                v-if="waitingForRecentGeneration"
-                class="text-sm text-muted-foreground"
-            >
-                You can leave this page and return to your result later.
-            </p>
             <p
                 v-if="statusError"
                 role="status"
@@ -212,6 +178,16 @@ async function submit() {
             >
                 {{ statusError }}
             </p>
+            <div class="grid items-start gap-4 sm:grid-cols-2">
+                <GenerationResultCard
+                    v-for="generation in generations"
+                    :key="generation.id"
+                    :generation="generation"
+                    workspace
+                    :reuse-disabled="isGenerating"
+                    @reuse="reusePrompt(generation)"
+                />
+            </div>
         </section>
     </section>
 </template>
