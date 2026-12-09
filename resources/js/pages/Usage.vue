@@ -1,16 +1,8 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { Image, Wallet } from '@lucide/vue';
+import DashboardPage from '@/components/DashboardPage.vue';
 import CreditCheckout from '@/components/CreditCheckout.vue';
 import { useCreditBalance } from '@/composables/useCreditBalance';
-import { usage } from '@/routes';
-
-defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'Usage', href: usage() }],
-    },
-});
-
 const creditBalance = useCreditBalance();
 defineProps<{
     totalSpent: string;
@@ -22,56 +14,41 @@ defineProps<{
 <template>
     <Head title="Usage" />
 
-    <section class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-        <header class="mb-8 space-y-2">
-            <h1 class="text-3xl font-semibold tracking-tight">Usage</h1>
-            <p class="text-sm text-muted-foreground">
-                Your image generation charges in US dollars.
-            </p>
-        </header>
+    <DashboardPage title="Usage">
+        <template #actions>
+            <CreditCheckout v-if="creditBalance" />
+        </template>
 
-        <dl v-if="creditBalance" class="mb-4 grid gap-4 sm:grid-cols-2">
-            <div class="rounded-xl border bg-card p-5">
+        <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div v-if="creditBalance" class="studio-panel min-w-0 p-3 sm:p-4">
                 <dt class="text-sm text-muted-foreground">Available credit</dt>
-                <dd class="mt-2 text-2xl font-semibold tabular-nums">
+                <dd
+                    class="mt-2 text-lg font-semibold wrap-anywhere text-primary tabular-nums sm:text-xl"
+                >
                     ${{ creditBalance.available }}
                 </dd>
-                <CreditCheckout />
             </div>
-            <div class="rounded-xl border bg-card p-5">
+            <div v-if="creditBalance" class="studio-panel min-w-0 p-3 sm:p-4">
                 <dt class="text-sm text-muted-foreground">Reserved credit</dt>
-                <dd class="mt-2 text-2xl font-semibold tabular-nums">
+                <dd
+                    class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
+                >
                     ${{ creditBalance.reserved }}
                 </dd>
             </div>
-        </dl>
-
-        <dl class="mb-8 grid gap-4 sm:grid-cols-2">
-            <div class="rounded-xl border bg-card p-5 text-card-foreground">
-                <dt
-                    class="flex items-center gap-2 text-sm font-medium text-muted-foreground"
-                >
-                    <Wallet class="size-4 text-primary" aria-hidden="true" />
-                    Total spent
-                </dt>
+            <div class="studio-panel min-w-0 p-3 sm:p-4">
+                <dt class="text-sm text-muted-foreground">Total spent</dt>
                 <dd
-                    class="mt-3 text-2xl font-semibold tracking-tight tabular-nums"
+                    class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
                 >
                     ${{ totalSpent }}
-                    <span class="text-sm font-medium text-muted-foreground"
-                        >USD</span
-                    >
+                    <span class="text-xs text-muted-foreground">USD</span>
                 </dd>
             </div>
-            <div class="rounded-xl border bg-card p-5 text-card-foreground">
-                <dt
-                    class="flex items-center gap-2 text-sm font-medium text-muted-foreground"
-                >
-                    <Image class="size-4 text-primary" aria-hidden="true" />
-                    Billed generations
-                </dt>
+            <div class="studio-panel min-w-0 p-3 sm:p-4">
+                <dt class="text-sm text-muted-foreground">Billed images</dt>
                 <dd
-                    class="mt-3 text-2xl font-semibold tracking-tight tabular-nums"
+                    class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
                 >
                     {{ billedCount }}
                 </dd>
@@ -80,9 +57,9 @@ defineProps<{
 
         <section
             aria-labelledby="charges-heading"
-            class="overflow-hidden rounded-xl border bg-card text-card-foreground"
+            class="studio-panel overflow-hidden"
         >
-            <header class="border-b px-5 py-4">
+            <header class="border-b px-4 py-3">
                 <h2 id="charges-heading" class="font-semibold">
                     Generation charges
                 </h2>
@@ -93,19 +70,25 @@ defineProps<{
             <div class="overflow-x-auto">
                 <table
                     aria-labelledby="charges-heading"
-                    class="w-full text-left text-sm"
+                    class="w-full table-fixed text-left text-sm"
                 >
                     <thead class="bg-muted/50 text-muted-foreground">
                         <tr>
-                            <th scope="col" class="px-5 py-3 font-medium">
+                            <th
+                                scope="col"
+                                class="w-[27%] px-2 py-2.5 font-medium sm:w-36 sm:px-4"
+                            >
                                 Date
                             </th>
-                            <th scope="col" class="px-5 py-3 font-medium">
+                            <th
+                                scope="col"
+                                class="px-2 py-2.5 font-medium sm:px-4"
+                            >
                                 Prompt
                             </th>
                             <th
                                 scope="col"
-                                class="px-5 py-3 text-right font-medium"
+                                class="w-[28%] px-2 py-2.5 text-right font-medium sm:w-32 sm:px-4"
                             >
                                 Cost (USD)
                             </th>
@@ -115,22 +98,44 @@ defineProps<{
                         <tr v-if="charges.length === 0">
                             <td
                                 colspan="3"
-                                class="px-5 py-4 text-muted-foreground"
+                                class="px-4 py-3 text-muted-foreground"
                             >
                                 No generation charges yet.
                             </td>
                         </tr>
                         <tr v-for="generation in charges" :key="generation.id">
                             <td
-                                class="px-5 py-4 align-top whitespace-nowrap text-muted-foreground"
+                                class="px-2 py-3 align-top wrap-anywhere text-muted-foreground sm:px-4"
                             >
                                 {{ generation.date }}
                             </td>
-                            <td class="min-w-40 px-5 py-4 align-top">
-                                {{ generation.prompt }}
+                            <td
+                                class="px-2 py-3 align-top wrap-anywhere sm:px-4"
+                            >
+                                <p
+                                    :class="{
+                                        'line-clamp-2':
+                                            generation.prompt.length > 100,
+                                    }"
+                                >
+                                    {{ generation.prompt }}
+                                </p>
+                                <details
+                                    v-if="generation.prompt.length > 100"
+                                    class="mt-1 text-xs"
+                                >
+                                    <summary
+                                        class="cursor-pointer text-muted-foreground hover:text-foreground"
+                                    >
+                                        Full prompt
+                                    </summary>
+                                    <p class="mt-2 text-sm whitespace-pre-wrap">
+                                        {{ generation.prompt }}
+                                    </p>
+                                </details>
                             </td>
                             <td
-                                class="px-5 py-4 text-right align-top font-medium whitespace-nowrap tabular-nums"
+                                class="px-2 py-3 text-right align-top font-medium wrap-anywhere tabular-nums sm:px-4"
                             >
                                 {{ generation.actualCost }}
                             </td>
@@ -139,5 +144,5 @@ defineProps<{
                 </table>
             </div>
         </section>
-    </section>
+    </DashboardPage>
 </template>

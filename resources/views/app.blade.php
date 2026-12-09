@@ -1,33 +1,25 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"  @class(['dark' => ($appearance ?? 'system') == 'dark'])>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}"  data-appearance="{{ $appearance ?? 'dark' }}" @class(['dark' => ($appearance ?? 'dark') === 'dark'])>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
-        {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
-            (function() {
-                const appearance = '{{ $appearance ?? "system" }}';
-
-                if (appearance === 'system') {
-                    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-                    if (prefersDark) {
-                        document.documentElement.classList.add('dark');
-                    }
-                }
+            (function () {
+                const root = document.documentElement;
+                let appearance = root.dataset.appearance;
+                try {
+                    const saved = localStorage.getItem('appearance');
+                    if (['light', 'dark', 'system'].includes(saved)) appearance = saved;
+                } catch {}
+                root.classList.toggle('dark', appearance === 'dark' || (
+                    appearance === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ));
             })();
         </script>
-
-        {{-- Inline style to set the HTML background color based on our theme in app.css --}}
         <style>
-            html {
-                background-color: oklch(1 0 0);
-            }
-
-            html.dark {
-                background-color: oklch(0.145 0 0);
-            }
+            html { background-color: #f8f6fc; }
+            html.dark { background-color: #0c0a14; }
         </style>
 
         <link rel="icon" href="/favicon.ico" sizes="any">

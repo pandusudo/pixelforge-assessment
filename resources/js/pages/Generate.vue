@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import DashboardPage from '@/components/DashboardPage.vue';
+import { Images } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import GenerationComposer from '@/components/GenerationComposer.vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
@@ -17,14 +19,8 @@ import {
     type Quality,
     type Size,
 } from '@/lib/generationPricing';
-import { generate, history } from '@/routes';
+import { history } from '@/routes';
 import { type GenerationResult } from '@/types/generation';
-
-defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'Generate', href: generate() }],
-    },
-});
 
 const props = defineProps<{
     pricing: Pricing | null;
@@ -135,16 +131,7 @@ async function submit() {
 <template>
     <Head title="Generate" />
 
-    <section
-        class="mx-auto flex w-full max-w-4xl grow flex-col gap-6 px-4 pt-5 pb-4 sm:px-8 sm:pt-8"
-    >
-        <header class="flex items-center justify-between gap-4">
-            <h1 class="text-xl font-semibold tracking-tight">Generate image</h1>
-            <Button as-child variant="outline" size="sm">
-                <Link :href="history()">History</Link>
-            </Button>
-        </header>
-
+    <DashboardPage title="Generate images" class="max-w-[68rem]">
         <GenerationComposer
             ref="composer"
             v-model:prompt="prompt"
@@ -163,14 +150,15 @@ async function submit() {
             @submit="submit"
         />
 
-        <section
-            v-if="generations.length"
-            aria-labelledby="generations-title"
-            class="space-y-3"
-        >
-            <h2 id="generations-title" class="text-lg font-semibold">
-                Generations
-            </h2>
+        <section aria-labelledby="generations-title" class="min-w-0 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="generations-title" class="text-base font-semibold">
+                    Recent generations
+                </h2>
+                <Button as-child variant="outline" size="sm">
+                    <Link :href="history()">View history</Link>
+                </Button>
+            </div>
             <p
                 v-if="statusError"
                 role="status"
@@ -178,7 +166,20 @@ async function submit() {
             >
                 {{ statusError }}
             </p>
-            <div class="grid items-start gap-4 sm:grid-cols-2">
+            <div
+                v-if="!generations.length"
+                class="studio-panel grid min-h-40 place-content-center justify-items-center gap-2 p-5 text-center"
+            >
+                <Images class="size-5 text-primary" aria-hidden="true" />
+                <p class="text-sm font-medium">No generations yet</p>
+                <p class="text-sm text-muted-foreground">
+                    Images you generate will appear here.
+                </p>
+            </div>
+            <div
+                v-else
+                class="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            >
                 <GenerationResultCard
                     v-for="generation in generations"
                     :key="generation.id"
@@ -189,5 +190,5 @@ async function submit() {
                 />
             </div>
         </section>
-    </section>
+    </DashboardPage>
 </template>

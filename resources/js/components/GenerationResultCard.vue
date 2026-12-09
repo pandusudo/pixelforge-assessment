@@ -11,6 +11,7 @@ const props = defineProps<{
 }>();
 defineEmits<{ reuse: [] }>();
 const failedImageUrl = ref<string | null>(null);
+const hasLongPrompt = computed(() => props.generation.prompt.length > 100);
 
 const statusStyles = {
     Queued: 'bg-muted text-muted-foreground',
@@ -44,73 +45,75 @@ const actual = computed(() => {
 </script>
 
 <template>
-    <div
-        class="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
-    >
+    <div class="studio-panel flex min-w-0 flex-col overflow-hidden">
         <p v-if="workspace" class="border-b px-4 py-3 text-sm font-medium">
             <span class="line-clamp-2 wrap-anywhere">{{
                 generation.prompt
             }}</span>
         </p>
         <div
-            :class="workspace ? 'min-h-32' : 'aspect-[4/3]'"
-            class="grid place-items-center bg-muted/60 text-center text-muted-foreground"
+            :class="
+                workspace ? 'aspect-[4/3]' : 'aspect-[4/3] sm:aspect-[16/10]'
+            "
+            class="relative isolate overflow-hidden bg-muted/70 text-center text-muted-foreground"
         >
             <img
                 v-if="image"
                 :key="image"
+                loading="lazy"
                 :src="image"
                 :alt="generation.prompt"
-                class="w-full object-contain"
-                :class="
-                    workspace ? 'max-h-[60vh]' : 'h-full max-h-full min-h-0'
-                "
+                class="absolute inset-0 size-full object-contain"
                 @error="failedImageUrl = image"
             />
             <div
                 v-else
                 :role="workspace ? 'status' : undefined"
-                class="space-y-2 p-4"
+                class="absolute inset-0 grid overflow-auto p-4"
             >
-                <template v-if="generation.delayed">
-                    <Clock3 class="mx-auto size-6" aria-hidden="true" />
-                    <p class="text-sm">
-                        This is taking longer than usual.<span v-if="workspace">
-                            You can check History later.</span
-                        >
-                    </p>
-                </template>
-                <template v-else-if="generation.status === 'Queued'">
-                    <Clock3 class="mx-auto size-6" aria-hidden="true" />
-                    <p class="text-sm">Waiting in queue</p>
-                </template>
-                <template v-else-if="generation.status === 'Processing'">
-                    <LoaderCircle
-                        class="mx-auto size-6 motion-safe:animate-spin"
-                        aria-hidden="true"
-                    />
-                    <p class="text-sm">Generating image</p>
-                </template>
-                <template v-else-if="generation.status === 'Failed'">
-                    <CircleAlert class="mx-auto size-6" aria-hidden="true" />
-                    <p class="text-sm">{{ generation.errorMessage }}</p>
-                </template>
-                <template v-else>
-                    <ImageOff class="mx-auto size-6" aria-hidden="true" />
-                    <p class="text-sm">Image unavailable or expired</p>
-                </template>
+                <div class="m-auto max-w-full min-w-0 space-y-2 wrap-anywhere">
+                    <template v-if="generation.delayed">
+                        <Clock3 class="mx-auto size-6" aria-hidden="true" />
+                        <p class="text-sm">
+                            This is taking longer than usual.<span
+                                v-if="workspace"
+                            >
+                                You can check History later.</span
+                            >
+                        </p>
+                    </template>
+                    <template v-else-if="generation.status === 'Queued'">
+                        <Clock3 class="mx-auto size-6" aria-hidden="true" />
+                        <p class="text-sm">Waiting in queue</p>
+                    </template>
+                    <template v-else-if="generation.status === 'Processing'">
+                        <LoaderCircle
+                            class="mx-auto size-6 motion-safe:animate-spin"
+                            aria-hidden="true"
+                        />
+                        <p class="text-sm">Generating image</p>
+                    </template>
+                    <template v-else-if="generation.status === 'Failed'">
+                        <CircleAlert
+                            class="mx-auto size-6"
+                            aria-hidden="true"
+                        />
+                        <p class="text-sm">{{ generation.errorMessage }}</p>
+                    </template>
+                    <template v-else>
+                        <ImageOff class="mx-auto size-6" aria-hidden="true" />
+                        <p class="text-sm">Image unavailable or expired</p>
+                    </template>
+                </div>
             </div>
         </div>
         <template v-if="workspace">
             <div v-if="!isGenerationActive(generation)" class="space-y-3 p-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-sm">
-                        Actual cost (USD)
-                        <strong class="tabular-nums">{{ actual }}</strong>
-                    </p>
+                <div class="flex items-center">
                     <Button
                         type="button"
                         variant="outline"
+                        size="sm"
                         :disabled="reuseDisabled"
                         @click="$emit('reuse')"
                         >Reuse prompt</Button
@@ -141,6 +144,10 @@ const actual = computed(() => {
                             <dt>Estimated cost (USD)</dt>
                             <dd>{{ estimate }}</dd>
                         </div>
+                        <div>
+                            <dt>Actual cost (USD)</dt>
+                            <dd class="tabular-nums">{{ actual }}</dd>
+                        </div>
                     </dl>
                 </details>
             </div>
@@ -160,9 +167,24 @@ const actual = computed(() => {
                     >{{ generation.date }}</time
                 >
             </div>
-            <p class="flex-1 text-sm leading-relaxed wrap-anywhere">
-                {{ generation.prompt }}
-            </p>
+            <div class="flex-1">
+                <p
+                    class="text-sm leading-relaxed wrap-anywhere"
+                    :class="{ 'line-clamp-3': hasLongPrompt }"
+                >
+                    {{ generation.prompt }}
+                </p>
+                <details v-if="hasLongPrompt" class="mt-1 text-sm">
+                    <summary
+                        class="cursor-pointer text-muted-foreground hover:text-foreground"
+                    >
+                        Full prompt
+                    </summary>
+                    <p class="mt-2 wrap-anywhere whitespace-pre-wrap">
+                        {{ generation.prompt }}
+                    </p>
+                </details>
+            </div>
             <dl class="grid grid-cols-2 gap-2 text-xs">
                 <div>
                     <dt class="text-muted-foreground">Estimate (USD)</dt>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import DashboardPage from '@/components/DashboardPage.vue';
 import { useDocumentVisibility } from '@vueuse/core';
-import { Plus } from '@lucide/vue';
+import { Images, Plus } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
@@ -12,14 +13,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { generate, history } from '@/routes';
+import { generate } from '@/routes';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
-
-defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'History', href: history() }],
-    },
-});
 
 const props = defineProps<{ generations: GenerationResult[] }>();
 
@@ -102,25 +97,19 @@ onBeforeUnmount(() => {
 <template>
     <Head title="History" />
 
-    <section class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-        <header class="mb-8 flex flex-wrap items-start justify-between gap-4">
-            <div class="space-y-2">
-                <h1 class="text-3xl font-semibold tracking-tight">
-                    Generation history
-                </h1>
-                <p class="text-sm text-muted-foreground">
-                    Track the status of your image generations.
-                </p>
-            </div>
-            <Button as-child>
+    <DashboardPage title="Generation history">
+        <template #actions>
+            <Button as-child size="sm">
                 <Link :href="generate()">
                     <Plus />
                     New generation
                 </Link>
             </Button>
-        </header>
+        </template>
 
-        <div class="mb-5 flex items-center justify-between gap-4">
+        <div
+            class="flex flex-wrap items-center justify-between gap-3 border-b pb-3"
+        >
             <p class="text-sm text-muted-foreground" role="status">
                 {{ visibleGenerations.length }}
                 {{
@@ -149,18 +138,37 @@ onBeforeUnmount(() => {
             </Select>
         </div>
 
-        <p
+        <div
             v-if="visibleGenerations.length === 0"
-            class="text-sm text-muted-foreground"
+            class="studio-panel grid justify-items-center gap-3 px-5 py-8 text-center"
         >
-            {{
-                statusFilter === 'All statuses'
-                    ? 'No generations yet.'
-                    : 'No generations match this status.'
-            }}
-        </p>
+            <Images class="size-8 text-primary" aria-hidden="true" />
+            <h2 class="text-lg font-semibold">
+                {{
+                    statusFilter === 'All statuses'
+                        ? 'No generations yet'
+                        : 'No matching generations'
+                }}
+            </h2>
+            <Button
+                v-if="statusFilter === 'All statuses'"
+                as-child
+                variant="outline"
+            >
+                <Link :href="generate()">Generate an image</Link>
+            </Button>
+            <Button
+                v-else
+                variant="outline"
+                @click="statusFilter = 'All statuses'"
+                >Clear filter</Button
+            >
+        </div>
 
-        <ul v-else class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <ul
+            v-else
+            class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
+        >
             <li
                 v-for="generation in visibleGenerations"
                 :key="generation.id"
@@ -169,5 +177,5 @@ onBeforeUnmount(() => {
                 <GenerationResultCard :generation="generation" class="flex-1" />
             </li>
         </ul>
-    </section>
+    </DashboardPage>
 </template>

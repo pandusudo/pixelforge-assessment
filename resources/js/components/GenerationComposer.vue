@@ -1,14 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import {
-    LoaderCircle,
-    Plus,
-    RectangleHorizontal,
-    RectangleVertical,
-    Square,
-    Sparkles,
-    X,
-} from '@lucide/vue';
+import { LoaderCircle, Plus, Sparkles, X } from '@lucide/vue';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -47,11 +39,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ submit: [] }>();
 
-const orientationIcons = {
-    '1024x1024': Square,
-    '1536x1024': RectangleHorizontal,
-    '1024x1536': RectangleVertical,
-};
 const promptInput = ref<HTMLTextAreaElement | null>(null);
 defineExpose({ focusPrompt: () => promptInput.value?.focus() });
 
@@ -85,10 +72,10 @@ function addReference() {
 
 <template>
     <form
-        class="space-y-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
+        class="studio-panel min-w-0 space-y-3 p-3 sm:p-4"
         @submit.prevent="emit('submit')"
     >
-        <label for="generation-prompt" class="block text-base font-semibold"
+        <label for="generation-prompt" class="block text-sm font-semibold"
             >Describe your image</label
         >
         <textarea
@@ -97,19 +84,19 @@ function addReference() {
             v-model="prompt"
             rows="3"
             required
-            placeholder="A ceramic coffee cup on a wooden table in morning light."
+            placeholder="A city street after rain, with violet lights reflected in the pavement."
             :disabled="submitting"
             :aria-invalid="
                 Boolean(promptError) || promptLength > maxPromptLength
             "
             aria-describedby="generation-prompt-feedback"
-            class="block [field-sizing:content] max-h-44 min-h-[5.5rem] w-full resize-none overflow-y-auto rounded-lg border border-input bg-background px-3 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            class="block [field-sizing:content] max-h-52 min-h-20 w-full resize-none overflow-y-auto rounded-lg border border-input bg-background px-3 py-2.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         />
 
         <div id="generation-prompt-feedback" class="empty:hidden">
             <p
                 v-if="promptLength > maxPromptLength || promptError"
-                class="px-2 text-sm text-destructive"
+                class="px-2 text-sm text-destructive-foreground"
                 role="alert"
             >
                 {{
@@ -120,47 +107,33 @@ function addReference() {
             </p>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-[1fr_9rem]">
-            <fieldset :disabled="submitting">
-                <legend class="mb-2 text-sm font-medium">Image shape</legend>
-                <div class="grid grid-cols-3 gap-1.5">
-                    <label
+        <div class="flex flex-wrap items-end gap-2 border-t pt-3 sm:gap-2.5">
+            <label
+                class="min-w-0 flex-1 basis-[5.5rem] text-xs font-medium sm:flex-none"
+            >
+                <span class="mb-1 block">Image shape</span>
+                <select
+                    v-model="size"
+                    :disabled="submitting"
+                    class="min-h-10 w-full rounded-md border border-input bg-background px-1.5 text-[13px] sm:w-32 sm:px-2.5 sm:text-sm"
+                >
+                    <option
                         v-for="option in sizeOptions"
                         :key="option.value"
-                        class="min-w-0"
+                        :value="option.value"
                     >
-                        <input
-                            v-model="size"
-                            type="radio"
-                            name="image-shape"
-                            :value="option.value"
-                            class="peer sr-only"
-                        />
-                        <span
-                            class="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border px-1 py-2 text-xs peer-checked:border-primary peer-checked:bg-accent peer-checked:font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-ring sm:flex-row sm:gap-2 sm:text-sm"
-                            :title="option.value"
-                        >
-                            <component
-                                :is="orientationIcons[option.value]"
-                                class="size-4 shrink-0"
-                                aria-hidden="true"
-                            />
-                            {{ option.label }}
-                        </span>
-                    </label>
-                </div>
-            </fieldset>
-            <div>
-                <label
-                    for="generation-quality"
-                    class="mb-2 block text-sm font-medium"
-                    >Quality</label
-                >
+                        {{ option.label }}
+                    </option>
+                </select>
+            </label>
+            <label
+                class="min-w-0 flex-1 basis-[5.5rem] text-xs font-medium sm:flex-none"
+            >
+                <span class="mb-1 block">Quality</span>
                 <select
-                    id="generation-quality"
                     v-model="quality"
                     :disabled="submitting"
-                    class="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    class="min-h-10 w-full rounded-md border border-input bg-background px-1.5 text-[13px] sm:w-28 sm:px-2.5 sm:text-sm"
                 >
                     <option
                         v-for="(label, value) in qualityLabels"
@@ -170,55 +143,79 @@ function addReference() {
                         {{ label }}
                     </option>
                 </select>
+            </label>
+            <Dialog :open="referenceOpen" @update:open="setReferenceOpen">
+                <DialogTrigger as-child>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        class="min-h-10 text-xs sm:text-sm"
+                        aria-label="Add reference URL"
+                        :disabled="
+                            submitting || references.length >= maxReferences
+                        "
+                    >
+                        <Plus />
+                        <span class="hidden min-[360px]:inline">Reference</span>
+                    </Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Add reference image</DialogTitle>
+                        <DialogDescription
+                            >Paste an HTTP or HTTPS image URL. You can add up to
+                            four references.</DialogDescription
+                        >
+                    </DialogHeader>
+                    <div class="space-y-3">
+                        <label
+                            for="generation-reference"
+                            class="text-sm font-medium"
+                            >Image URL</label
+                        >
+                        <Input
+                            id="generation-reference"
+                            v-model="reference"
+                            @keydown.enter.prevent="addReference"
+                            inputmode="url"
+                            placeholder="https://example.com/image.png"
+                        />
+                        <p
+                            v-if="referenceError"
+                            role="alert"
+                            class="text-sm text-destructive-foreground"
+                        >
+                            {{ referenceError }}
+                        </p>
+                        <DialogFooter>
+                            <Button type="button" @click="addReference"
+                                >Add reference</Button
+                            >
+                        </DialogFooter>
+                    </div>
+                </DialogContent>
+            </Dialog>
+            <div
+                class="flex min-w-0 grow basis-full flex-wrap items-center justify-between gap-2.5 min-[900px]:ml-auto min-[900px]:grow-0 min-[900px]:basis-auto"
+            >
+                <output class="min-w-0 text-xs text-muted-foreground">
+                    Estimated cost
+                    <span
+                        class="block font-medium wrap-anywhere text-foreground tabular-nums"
+                        >{{ estimate ?? 'Unavailable' }}</span
+                    >
+                </output>
+                <Button type="submit" class="min-h-10" :disabled="disabled">
+                    <LoaderCircle
+                        v-if="submitting"
+                        class="motion-safe:animate-spin"
+                    />
+                    <Sparkles v-else />
+                    {{ submitLabel }}
+                </Button>
             </div>
         </div>
-        <Dialog :open="referenceOpen" @update:open="setReferenceOpen">
-            <DialogTrigger as-child>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    :disabled="submitting || references.length >= maxReferences"
-                >
-                    <Plus /> Add reference URL
-                </Button>
-            </DialogTrigger>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>Add reference image</DialogTitle>
-                    <DialogDescription
-                        >Paste an HTTP or HTTPS image URL. You can add up to
-                        four references.</DialogDescription
-                    >
-                </DialogHeader>
-                <div class="space-y-3">
-                    <label
-                        for="generation-reference"
-                        class="text-sm font-medium"
-                        >Image URL</label
-                    >
-                    <Input
-                        id="generation-reference"
-                        v-model="reference"
-                        @keydown.enter.prevent="addReference"
-                        inputmode="url"
-                        placeholder="https://example.com/image.png"
-                    />
-                    <p
-                        v-if="referenceError"
-                        role="alert"
-                        class="text-sm text-destructive"
-                    >
-                        {{ referenceError }}
-                    </p>
-                    <DialogFooter>
-                        <Button type="button" @click="addReference"
-                            >Add reference</Button
-                        >
-                    </DialogFooter>
-                </div>
-            </DialogContent>
-        </Dialog>
         <ul
             v-if="references.length"
             aria-label="Reference images"
@@ -247,14 +244,17 @@ function addReference() {
             </li>
         </ul>
 
-        <div class="space-y-3 border-t pt-4">
+        <div
+            v-if="estimateChanged || insufficientCredit || formError"
+            class="space-y-2"
+        >
             <p v-if="estimateChanged" role="status" class="px-2 text-sm">
                 Review the latest estimate before continuing.
             </p>
             <p
                 v-if="insufficientCredit"
                 role="status"
-                class="px-2 text-sm text-destructive"
+                class="px-2 text-sm text-destructive-foreground"
             >
                 Your credit balance is too low. Choose lower-cost settings or
                 <Link :href="usage()" class="underline">buy credits</Link>.
@@ -262,30 +262,10 @@ function addReference() {
             <p
                 v-if="formError"
                 role="alert"
-                class="px-2 text-sm text-destructive"
+                class="px-2 text-sm text-destructive-foreground"
             >
                 {{ formError }}
             </p>
-
-            <div
-                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end sm:gap-5"
-            >
-                <output class="text-sm text-muted-foreground">
-                    Estimated cost
-                    <span
-                        class="block font-medium text-foreground tabular-nums"
-                        >{{ estimate ?? 'Unavailable' }}</span
-                    >
-                </output>
-                <Button type="submit" :disabled="disabled">
-                    <LoaderCircle
-                        v-if="submitting"
-                        class="motion-safe:animate-spin"
-                    />
-                    <Sparkles v-else />
-                    {{ submitLabel }}
-                </Button>
-            </div>
         </div>
     </form>
 </template>

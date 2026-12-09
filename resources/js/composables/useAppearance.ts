@@ -53,7 +53,22 @@ const getStoredAppearance = () => {
         return null;
     }
 
-    return localStorage.getItem('appearance') as Appearance | null;
+    const isAppearance = (
+        value: string | null | undefined,
+    ): value is Appearance =>
+        value === 'light' || value === 'dark' || value === 'system';
+
+    try {
+        const stored = localStorage.getItem('appearance');
+        if (isAppearance(stored)) {
+            return stored;
+        }
+    } catch {
+        // The server-rendered preference also works when storage is unavailable.
+    }
+
+    const rendered = document.documentElement.dataset.appearance;
+    return isAppearance(rendered) ? rendered : 'dark';
 };
 
 const prefersDark = (): boolean => {
@@ -67,7 +82,7 @@ const prefersDark = (): boolean => {
 const handleSystemThemeChange = () => {
     const currentAppearance = getStoredAppearance();
 
-    updateTheme(currentAppearance || 'system');
+    updateTheme(currentAppearance ?? 'dark');
 };
 
 export function initializeTheme(): void {
@@ -77,23 +92,17 @@ export function initializeTheme(): void {
 
     // Initialize theme from saved preference or default to system...
     const savedAppearance = getStoredAppearance();
-    updateTheme(savedAppearance || 'system');
+    updateTheme(savedAppearance ?? 'dark');
 
     // Set up system theme change listener...
     mediaQuery()?.addEventListener('change', handleSystemThemeChange);
 }
 
-const appearance = ref<Appearance>('system');
+const appearance = ref<Appearance>('dark');
 
 export function useAppearance(): UseAppearanceReturn {
     onMounted(() => {
-        const savedAppearance = localStorage.getItem(
-            'appearance',
-        ) as Appearance | null;
-
-        if (savedAppearance) {
-            appearance.value = savedAppearance;
-        }
+        appearance.value = getStoredAppearance() ?? 'dark';
     });
 
     const resolvedAppearance = computed<ResolvedAppearance>(() => {
@@ -108,7 +117,12 @@ export function useAppearance(): UseAppearanceReturn {
         appearance.value = value;
 
         // Store in localStorage for client-side persistence...
-        localStorage.setItem('appearance', value);
+        try {
+            localStorage.setItem('appearance', value);
+        } catch {
+            // The cookie persists the preference when storage is unavailable.
+        }
+        document.documentElement.dataset.appearance = value;
 
         // Store in cookie for SSR...
         setCookie('appearance', value);

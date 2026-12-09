@@ -124,7 +124,7 @@ function submit() {
 <template>
     <Dialog :open="open" @update:open="setOpen">
         <DialogTrigger as-child>
-            <Button class="mt-3" variant="outline">Buy credits</Button>
+            <Button size="sm">Buy credits</Button>
         </DialogTrigger>
         <DialogContent
             class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
@@ -245,7 +245,11 @@ function submit() {
                         <dd class="tabular-nums">{{ total }}</dd>
                     </div>
                 </dl>
-                <p v-if="error" role="alert" class="text-sm text-destructive">
+                <p
+                    v-if="error"
+                    role="alert"
+                    class="text-sm text-destructive-foreground"
+                >
                     {{ error }}
                 </p>
                 <DialogFooter>

@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import AuthLayout from '@/layouts/auth/AuthSplitLayout.vue';
+import AuthSplitLayout from '@/layouts/auth/AuthSplitLayout.vue';
 
-const { title = '', description = '', split = true } = defineProps<{
-    title?: string;
-    description?: string;
-    split?: boolean;
-}>();
+withDefaults(
+    defineProps<{
+        title?: string;
+        description?: string;
+        split?: boolean;
+        compact?: boolean;
+    }>(),
+    { split: true },
+);
 </script>
 
 <template>
-    <AuthLayout :title="title" :description="description" :split="split">
+    <AuthSplitLayout v-bind="$props">
         <slot />
-    </AuthLayout>
+    </AuthSplitLayout>
 </template>

@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { LayoutGrid, Menu, Search } from '@lucide/vue';
-import { computed } from 'vue';
+import {
+    ChartNoAxesColumn,
+    History,
+    Menu,
+    Settings,
+    Sparkles,
+    Wallet,
+} from '@lucide/vue';
+import { ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
-import Breadcrumbs from '@/components/Breadcrumbs.vue';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import UserMenuContent from '@/components/UserMenuContent.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -13,198 +18,146 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-    NavigationMenu,
-    NavigationMenuItem,
-    NavigationMenuList,
-    navigationMenuTriggerStyle,
-} from '@/components/ui/navigation-menu';
-import {
     Sheet,
     SheetContent,
-    SheetHeader,
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import UserMenuContent from '@/components/UserMenuContent.vue';
+import { useCreditBalance } from '@/composables/useCreditBalance';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { getInitials } from '@/composables/useInitials';
-import { generate } from '@/routes';
-import type { BreadcrumbItem, NavItem } from '@/types';
-
-type Props = {
-    breadcrumbs?: BreadcrumbItem[];
-};
-
-const props = withDefaults(defineProps<Props>(), {
-    breadcrumbs: () => [],
-});
+import { useInitials } from '@/composables/useInitials';
+import { generate, history, usage } from '@/routes';
+import { edit as editProfile } from '@/routes/profile';
 
 const page = usePage();
-const auth = computed(() => page.props.auth);
-const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
-
-const activeItemStyles =
-    'text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100';
-
-const mainNavItems: NavItem[] = [
+const { getInitials } = useInitials();
+const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+const creditBalance = useCreditBalance();
+const menuOpen = ref(false);
+const links = [
+    { label: 'Generate', href: generate(), icon: Sparkles },
+    { label: 'History', href: history(), icon: History },
+    { label: 'Usage', href: usage(), icon: ChartNoAxesColumn },
     {
-        title: 'Generate',
-        href: generate(),
-        icon: LayoutGrid,
+        label: 'Settings',
+        href: editProfile(),
+        icon: Settings,
+        section: '/settings/',
     },
 ];
+
+function isActive(item: (typeof links)[number]) {
+    return item.section
+        ? isCurrentOrParentUrl(item.section)
+        : isCurrentUrl(item.href);
+}
 </script>
 
 <template>
-    <div>
-        <div class="border-b border-sidebar-border/80">
-            <div class="mx-auto flex h-16 items-center px-4 md:max-w-7xl">
-                <!-- Mobile Menu -->
-                <div class="lg:hidden">
-                    <Sheet>
-                        <SheetTrigger :as-child="true">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                class="mr-2 h-9 w-9"
-                            >
-                                <Menu class="h-5 w-5" />
-                            </Button>
-                        </SheetTrigger>
-                        <SheetContent side="left" class="w-[300px] p-6">
-                            <SheetTitle class="sr-only"
-                                >Navigation menu</SheetTitle
-                            >
-                            <SheetHeader class="flex justify-start text-left">
-                                <AppLogoIcon
-                                    class="size-6 text-black dark:text-white"
-                                />
-                            </SheetHeader>
-                            <div
-                                class="flex h-full flex-1 flex-col justify-between space-y-4 py-6"
-                            >
-                                <nav class="-mx-3 space-y-1">
-                                    <Link
-                                        v-for="item in mainNavItems"
-                                        :key="item.title"
-                                        :href="item.href"
-                                        class="flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-                                        :class="
-                                            whenCurrentUrl(
-                                                item.href,
-                                                activeItemStyles,
-                                            )
-                                        "
-                                    >
-                                        <component
-                                            v-if="item.icon"
-                                            :is="item.icon"
-                                            class="h-5 w-5"
-                                        />
-                                        {{ item.title }}
-                                    </Link>
-                                </nav>
-                            </div>
-                        </SheetContent>
-                    </Sheet>
-                </div>
-
-                <Link :href="generate()" class="flex items-center gap-x-2">
-                    <AppLogo />
-                </Link>
-
-                <!-- Desktop Menu -->
-                <div class="hidden h-full lg:flex lg:flex-1">
-                    <NavigationMenu class="ml-10 flex h-full items-stretch">
-                        <NavigationMenuList
-                            class="flex h-full items-stretch space-x-2"
-                        >
-                            <NavigationMenuItem
-                                v-for="(item, index) in mainNavItems"
-                                :key="index"
-                                class="relative flex h-full items-center"
-                            >
-                                <Link
-                                    :class="[
-                                        navigationMenuTriggerStyle(),
-                                        whenCurrentUrl(
-                                            item.href,
-                                            activeItemStyles,
-                                        ),
-                                        'h-9 cursor-pointer px-3',
-                                    ]"
-                                    :href="item.href"
-                                >
-                                    <component
-                                        v-if="item.icon"
-                                        :is="item.icon"
-                                        class="mr-2 h-4 w-4"
-                                    />
-                                    {{ item.title }}
-                                </Link>
-                                <div
-                                    v-if="isCurrentUrl(item.href)"
-                                    class="absolute bottom-0 left-0 h-0.5 w-full translate-y-px bg-black dark:bg-white"
-                                ></div>
-                            </NavigationMenuItem>
-                        </NavigationMenuList>
-                    </NavigationMenu>
-                </div>
-
-                <div class="ml-auto flex items-center space-x-2">
-                    <div class="relative flex items-center space-x-1">
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            class="group h-9 w-9 cursor-pointer"
-                        >
-                            <Search
-                                class="size-5 opacity-80 group-hover:opacity-100"
-                            />
-                        </Button>
-
-                    </div>
-
-                    <DropdownMenu>
-                        <DropdownMenuTrigger :as-child="true">
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                class="relative size-10 w-auto rounded-full p-1 focus-within:ring-2 focus-within:ring-primary"
-                            >
-                                <Avatar
-                                    class="size-8 overflow-hidden rounded-full"
-                                >
-                                    <AvatarImage
-                                        v-if="auth.user.avatar"
-                                        :src="auth.user.avatar"
-                                        :alt="auth.user.name"
-                                    />
-                                    <AvatarFallback
-                                        class="rounded-lg bg-neutral-200 font-semibold text-black dark:bg-neutral-700 dark:text-white"
-                                    >
-                                        {{ getInitials(auth.user?.name) }}
-                                    </AvatarFallback>
-                                </Avatar>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-56">
-                            <UserMenuContent :user="auth.user" />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
-            </div>
-        </div>
-
-        <div
-            v-if="props.breadcrumbs.length > 1"
-            class="flex w-full border-b border-sidebar-border/70"
+    <aside
+        class="sticky top-0 col-start-1 row-span-2 row-start-1 hidden h-dvh self-start overflow-y-auto border-r bg-card px-3 py-3 lg:block"
+    >
+        <Link
+            :href="generate()"
+            class="flex items-center gap-2.5 rounded-md px-2"
         >
-            <div
-                class="mx-auto flex h-12 w-full items-center justify-start px-4 text-neutral-500 md:max-w-7xl"
+            <AppLogo />
+        </Link>
+        <nav class="mt-6 grid gap-1" aria-label="Workspace">
+            <Link
+                v-for="item in links"
+                :key="item.label"
+                :href="item.href"
+                :aria-current="isActive(item) ? 'page' : undefined"
+                class="studio-nav-link flex items-center gap-2.5"
             >
-                <Breadcrumbs :breadcrumbs="breadcrumbs" />
+                <component
+                    :is="item.icon"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                />
+                {{ item.label }}
+            </Link>
+        </nav>
+    </aside>
+
+    <header class="border-b bg-background lg:col-start-2 lg:row-start-1">
+        <div
+            class="studio-container flex min-h-14 items-center gap-2 py-2 sm:gap-4"
+        >
+            <Sheet v-model:open="menuOpen">
+                <SheetTrigger as-child>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        class="lg:hidden"
+                        aria-label="Open navigation"
+                    >
+                        <Menu />
+                    </Button>
+                </SheetTrigger>
+                <SheetContent side="left" class="w-72 p-6">
+                    <SheetTitle>Navigation</SheetTitle>
+                    <nav class="grid gap-1" aria-label="Workspace">
+                        <Link
+                            v-for="item in links"
+                            :key="item.label"
+                            :href="item.href"
+                            :aria-current="isActive(item) ? 'page' : undefined"
+                            class="studio-nav-link flex items-center gap-2.5"
+                            @click="menuOpen = false"
+                        >
+                            <component
+                                :is="item.icon"
+                                class="size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            {{ item.label }}
+                        </Link>
+                    </nav>
+                </SheetContent>
+            </Sheet>
+            <Link
+                :href="generate()"
+                class="flex min-w-0 items-center gap-2.5 rounded-md lg:hidden"
+            >
+                <AppLogo />
+            </Link>
+            <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+                <Link
+                    v-if="creditBalance"
+                    :href="usage()"
+                    :aria-label="`Credit balance: ${creditBalance.available} US dollars. View Usage.`"
+                    class="flex min-h-9 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium tabular-nums hover:bg-accent"
+                >
+                    <Wallet
+                        class="hidden size-4 text-primary sm:block"
+                        aria-hidden="true"
+                    />
+                    ${{
+                        creditBalance.available.replace(
+                            /(\.\d{2}\d*?)0+$/,
+                            '$1',
+                        )
+                    }}
+                </Link>
+                <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            class="rounded-full bg-card text-xs text-primary"
+                            aria-label="Account menu"
+                            data-test="sidebar-menu-button"
+                        >
+                            {{ getInitials(page.props.auth.user.name) }}
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" class="w-56">
+                        <UserMenuContent :user="page.props.auth.user" />
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </div>
         </div>
-    </div>
+    </header>
 </template>

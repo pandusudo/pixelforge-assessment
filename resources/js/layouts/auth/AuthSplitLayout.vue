@@ -1,50 +1,81 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+import { Link } from '@inertiajs/vue3';
+import AppLogo from '@/components/AppLogo.vue';
 import { home } from '@/routes';
 
-const page = usePage();
-const name = page.props.name;
-
-withDefaults(defineProps<{
-    title?: string;
-    description?: string;
-    split?: boolean;
-}>(), { split: true });
+withDefaults(
+    defineProps<{
+        title?: string;
+        description?: string;
+        split?: boolean;
+        compact?: boolean;
+    }>(),
+    { split: true },
+);
 </script>
 
 <template>
-    <div
-        class="relative grid min-h-dvh items-center justify-center px-8 py-8"
-        :class="{ 'lg:grid-cols-2 lg:px-0 lg:py-0': split }"
-    >
+    <div class="min-h-dvh" :class="{ 'lg:grid lg:grid-cols-2': split }">
         <div
-            v-if="split"
-            class="relative hidden h-full flex-col bg-muted p-10 text-white lg:flex dark:border-r"
+            class="flex min-h-dvh min-w-0 flex-col"
+            :class="
+                compact
+                    ? 'px-4 py-4 sm:px-8 sm:py-5'
+                    : 'px-5 py-6 sm:px-10 sm:py-8'
+            "
         >
-            <div class="absolute inset-0 bg-zinc-900" />
-            <Link
-                :href="home()"
-                class="relative z-20 flex items-center text-lg font-medium"
+            <header>
+                <Link
+                    :href="home()"
+                    class="inline-flex items-center gap-2.5 rounded-md"
+                >
+                    <AppLogo />
+                </Link>
+            </header>
+            <main
+                class="mx-auto flex w-full grow flex-col justify-center"
+                :class="compact ? 'max-w-sm py-4' : 'max-w-md py-12'"
             >
-                <AppLogoIcon class="mr-2 size-8 text-white" />
-                {{ name }}
-            </Link>
-        </div>
-        <div class="lg:p-8">
-            <div
-                class="mx-auto flex w-full max-w-[350px] flex-col justify-center space-y-6"
-            >
-                <div class="flex flex-col space-y-2 text-center">
-                    <h1 class="text-xl font-medium tracking-tight" v-if="title">
+                <div
+                    v-if="title || description"
+                    :class="compact ? 'mb-4 space-y-2' : 'mb-7 space-y-3'"
+                >
+                    <h1
+                        v-if="title"
+                        :class="
+                            compact
+                                ? 'text-3xl leading-tight font-semibold tracking-tight sm:text-4xl'
+                                : 'studio-title'
+                        "
+                    >
                         {{ title }}
                     </h1>
-                    <p class="text-sm text-muted-foreground" v-if="description">
+                    <p
+                        v-if="description"
+                        class="text-base text-muted-foreground"
+                    >
                         {{ description }}
                     </p>
                 </div>
-                <slot />
-            </div>
+                <div
+                    class="studio-panel"
+                    :class="compact ? 'p-4 sm:p-5' : 'p-5 sm:p-7'"
+                >
+                    <slot />
+                </div>
+            </main>
+        </div>
+        <div
+            v-if="split"
+            class="studio-artwork relative m-3 hidden overflow-hidden rounded-[1.75rem] lg:block"
+            :class="{ 'min-h-[36rem]': !compact }"
+            aria-hidden="true"
+        >
+            <img
+                src="/brand/violet-ribbon.webp"
+                alt=""
+                class="absolute inset-0 size-full object-cover object-center"
+            />
         </div>
     </div>
 </template>
