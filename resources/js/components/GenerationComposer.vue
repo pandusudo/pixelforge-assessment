@@ -88,6 +88,7 @@ function addReference() {
         <textarea
             ref="promptInput"
             id="generation-prompt"
+            data-onboarding-target="prompt"
             v-model="prompt"
             rows="3"
             required

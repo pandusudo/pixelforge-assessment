@@ -6,6 +6,7 @@ use App\Http\Controllers\GenerationHistoryController;
 use App\Http\Controllers\GenerationImageController;
 use App\Http\Controllers\GenerationStatusController;
 use App\Http\Controllers\SubmitGenerationController;
+use App\Http\Controllers\UpdateOnboardingController;
 use App\Http\Controllers\UsageController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -18,6 +19,7 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('generate', GenerateController::class)->name('generate');
+    Route::patch('generate/onboarding', UpdateOnboardingController::class)->name('generate.onboarding.update');
     Route::post('generate', SubmitGenerationController::class)
         ->middleware('throttle:20,1')
         ->name('generate.store');

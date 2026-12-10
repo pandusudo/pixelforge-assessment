@@ -65,6 +65,9 @@ function isActive(item: (typeof links)[number]) {
             <Link
                 v-for="item in links"
                 :key="item.label"
+                :data-onboarding-target="
+                    item.label === 'History' ? 'history' : undefined
+                "
                 :href="item.href"
                 :aria-current="isActive(item) ? 'page' : undefined"
                 class="studio-nav-link flex items-center gap-2.5"
@@ -90,6 +93,7 @@ function isActive(item: (typeof links)[number]) {
                         size="icon"
                         class="lg:hidden"
                         aria-label="Open navigation"
+                        data-onboarding-target="menu"
                     >
                         <Menu />
                     </Button>
@@ -124,6 +128,7 @@ function isActive(item: (typeof links)[number]) {
             <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
                 <Link
                     v-if="creditBalance"
+                    data-onboarding-target="balance"
                     :href="usage()"
                     :aria-label="`Credit balance: ${formatUsd(creditBalance.available)}. View Usage.`"
                     class="flex min-h-9 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium tabular-nums hover:bg-accent"

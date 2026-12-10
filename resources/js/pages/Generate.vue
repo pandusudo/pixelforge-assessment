@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import DashboardPage from '@/components/DashboardPage.vue';
 import { Images, LoaderCircle } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import GenerationOnboarding from '@/components/GenerationOnboarding.vue';
 import GenerationComposer from '@/components/GenerationComposer.vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ import { history } from '@/routes';
 import { type GenerationResult } from '@/types/generation';
 
 const props = defineProps<{
+    onboardingStep: 1 | 2 | 3 | null;
     pricing: Pricing | null;
     generations: GenerationResult[];
 }>();
@@ -141,6 +143,7 @@ async function submit() {
 
 <template>
     <Head title="Generate" />
+    <GenerationOnboarding v-if="onboardingStep !== null" />
 
     <DashboardPage title="Generate images" class="max-w-[68rem]">
         <GenerationComposer

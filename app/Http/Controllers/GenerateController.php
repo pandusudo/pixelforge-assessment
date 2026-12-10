@@ -13,6 +13,7 @@ class GenerateController
     public function __invoke(Request $request, PixelforgePricing $pricing, GenerationResults $results): Response
     {
         return Inertia::render('Generate', [
+            'onboardingStep' => $request->user()->onboarding_step,
             'pricing' => fn () => $pricing->cached(),
             'generations' => function () use ($request, $results) {
                 $query = $results->query($request->user()->id);
