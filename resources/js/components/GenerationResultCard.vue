@@ -2,6 +2,7 @@
 import { CircleAlert, Clock3, ImageOff, LoaderCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import GenerationDownloadButton from '@/components/GenerationDownloadButton.vue';
+import GenerationImageViewer from '@/components/GenerationImageViewer.vue';
 import { Button } from '@/components/ui/button';
 import { formatUsd, formatUsdRange } from '@/lib/formatUsd';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
@@ -65,15 +66,20 @@ const actual = computed(() => {
             "
             class="relative isolate overflow-hidden bg-muted/70 text-center text-muted-foreground"
         >
-            <img
+            <GenerationImageViewer
                 v-if="image"
-                :key="image"
-                loading="lazy"
                 :src="image"
                 :alt="generation.prompt"
-                class="absolute inset-0 size-full object-contain"
-                @error="failedImageUrl = image"
-            />
+            >
+                <img
+                    :key="image"
+                    loading="lazy"
+                    :src="image"
+                    :alt="generation.prompt"
+                    class="size-full object-contain"
+                    @error="failedImageUrl = image"
+                />
+            </GenerationImageViewer>
             <div
                 v-else
                 :role="workspace ? 'status' : undefined"
