@@ -4,6 +4,7 @@ import { Wallet } from '@lucide/vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useCreditBalance } from '@/composables/useCreditBalance';
+import { formatUsd } from '@/lib/formatUsd';
 import { usage } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
@@ -33,11 +34,11 @@ withDefaults(
             v-if="creditBalance"
             :href="usage()"
             class="ml-auto inline-flex shrink-0 items-center gap-2 rounded-md px-2 py-1 text-sm font-medium tabular-nums hover:bg-accent"
-            :aria-label="`Credit balance: ${creditBalance.available} US dollars. View Usage.`"
+            :aria-label="`Credit balance: ${formatUsd(creditBalance.available)}. View Usage.`"
         >
             <Wallet class="size-4" aria-hidden="true" />
             <span class="hidden sm:inline">Credit balance</span>
-            <span>${{ creditBalance.available }}</span>
+            <span>{{ formatUsd(creditBalance.available) }}</span>
         </Link>
     </header>
 </template>

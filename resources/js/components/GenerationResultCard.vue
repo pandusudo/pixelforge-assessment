@@ -2,6 +2,7 @@
 import { CircleAlert, Clock3, ImageOff, LoaderCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
+import { formatUsd, formatUsdRange } from '@/lib/formatUsd';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 const props = defineProps<{
@@ -31,7 +32,7 @@ const estimate = computed(() => {
     const range = props.generation.estimate;
     return range === null
         ? 'Unavailable'
-        : `$${range.minimum}–$${range.maximum}`;
+        : formatUsdRange(range.minimum, range.maximum);
 });
 
 const actual = computed(() => {
@@ -40,7 +41,7 @@ const actual = computed(() => {
         ? isGenerationActive(props.generation)
             ? 'Pending'
             : 'Unavailable'
-        : `$${cost}`;
+        : formatUsd(cost);
 });
 </script>
 

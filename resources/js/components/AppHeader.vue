@@ -24,6 +24,7 @@ import {
     SheetTrigger,
 } from '@/components/ui/sheet';
 import { useCreditBalance } from '@/composables/useCreditBalance';
+import { formatUsd } from '@/lib/formatUsd';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { useInitials } from '@/composables/useInitials';
 import { generate, history, usage } from '@/routes';
@@ -127,19 +128,14 @@ function isActive(item: (typeof links)[number]) {
                 <Link
                     v-if="creditBalance"
                     :href="usage()"
-                    :aria-label="`Credit balance: ${creditBalance.available} US dollars. View Usage.`"
+                    :aria-label="`Credit balance: ${formatUsd(creditBalance.available)}. View Usage.`"
                     class="flex min-h-9 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium tabular-nums hover:bg-accent"
                 >
                     <Wallet
                         class="hidden size-4 text-primary sm:block"
                         aria-hidden="true"
                     />
-                    ${{
-                        creditBalance.available.replace(
-                            /(\.\d{2}\d*?)0+$/,
-                            '$1',
-                        )
-                    }}
+                    {{ formatUsd(creditBalance.available) }}
                 </Link>
                 <DropdownMenu>
                     <DropdownMenuTrigger as-child>

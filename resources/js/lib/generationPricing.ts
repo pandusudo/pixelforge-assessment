@@ -1,3 +1,5 @@
+import { formatUsdRange } from '@/lib/formatUsd';
+
 export const sizeOptions = [
     { value: '1024x1024', label: 'Square' },
     { value: '1536x1024', label: 'Landscape' },
@@ -29,13 +31,6 @@ export type Pricing = {
         reasoning: Record<Quality, { min: number; max: number }>;
     };
 };
-
-const usd = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 6,
-});
 
 export function estimateGenerationCost(
     pricing: Pricing,
@@ -75,7 +70,7 @@ export function estimateGenerationCost(
 }
 
 export function formatEstimate({ minimum, maximum }: Estimate) {
-    return `${usd.format(minimum / 1_000_000)}–${usd.format(maximum / 1_000_000)} USD`;
+    return `${formatUsdRange(minimum / 1_000_000, maximum / 1_000_000)} USD`;
 }
 
 function markedUpMicrodollars(nanodollars: number) {

@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import DashboardPage from '@/components/DashboardPage.vue';
 import CreditCheckout from '@/components/CreditCheckout.vue';
 import { useCreditBalance } from '@/composables/useCreditBalance';
+import { formatUsd } from '@/lib/formatUsd';
 const creditBalance = useCreditBalance();
 defineProps<{
     totalSpent: string;
@@ -25,7 +26,7 @@ defineProps<{
                 <dd
                     class="mt-2 text-lg font-semibold wrap-anywhere text-primary tabular-nums sm:text-xl"
                 >
-                    ${{ creditBalance.available }}
+                    {{ formatUsd(creditBalance.available) }}
                 </dd>
             </div>
             <div v-if="creditBalance" class="studio-panel min-w-0 p-3 sm:p-4">
@@ -33,7 +34,7 @@ defineProps<{
                 <dd
                     class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
                 >
-                    ${{ creditBalance.reserved }}
+                    {{ formatUsd(creditBalance.reserved) }}
                 </dd>
             </div>
             <div class="studio-panel min-w-0 p-3 sm:p-4">
@@ -41,7 +42,7 @@ defineProps<{
                 <dd
                     class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
                 >
-                    ${{ totalSpent }}
+                    {{ formatUsd(totalSpent) }}
                     <span class="text-xs text-muted-foreground">USD</span>
                 </dd>
             </div>
@@ -137,7 +138,7 @@ defineProps<{
                             <td
                                 class="px-2 py-3 text-right align-top font-medium wrap-anywhere tabular-nums sm:px-4"
                             >
-                                {{ generation.actualCost }}
+                                {{ formatUsd(generation.actualCost) }}
                             </td>
                         </tr>
                     </tbody>
