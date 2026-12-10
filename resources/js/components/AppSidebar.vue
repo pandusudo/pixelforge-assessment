@@ -13,7 +13,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { generate, history, usage } from '@/routes';
+import { generate, history, usage, home } from '@/routes';
 
 const mainNavItems = [
     {
@@ -40,7 +40,7 @@ const mainNavItems = [
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="generate()">
+                        <Link :href="home()">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

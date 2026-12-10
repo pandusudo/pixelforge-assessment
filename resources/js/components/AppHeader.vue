@@ -27,7 +27,7 @@ import { useCreditBalance } from '@/composables/useCreditBalance';
 import { formatUsd } from '@/lib/formatUsd';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { useInitials } from '@/composables/useInitials';
-import { generate, history, usage } from '@/routes';
+import { generate, history, usage, home } from '@/routes';
 import { edit as editProfile } from '@/routes/profile';
 
 const page = usePage();
@@ -58,10 +58,7 @@ function isActive(item: (typeof links)[number]) {
     <aside
         class="sticky top-0 col-start-1 row-span-2 row-start-1 hidden h-dvh self-start overflow-y-auto border-r bg-card px-3 py-3 lg:block"
     >
-        <Link
-            :href="generate()"
-            class="flex items-center gap-2.5 rounded-md px-2"
-        >
+        <Link :href="home()" class="flex items-center gap-2.5 rounded-md px-2">
             <AppLogo />
         </Link>
         <nav class="mt-6 grid gap-1" aria-label="Workspace">
@@ -119,7 +116,7 @@ function isActive(item: (typeof links)[number]) {
                 </SheetContent>
             </Sheet>
             <Link
-                :href="generate()"
+                :href="home()"
                 class="flex min-w-0 items-center gap-2.5 rounded-md lg:hidden"
             >
                 <AppLogo />

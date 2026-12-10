@@ -13,6 +13,13 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { maxPromptLength } from '@/composables/useGenerationSubmission';
 import {
     type Quality,
@@ -90,7 +97,7 @@ function addReference() {
                 Boolean(promptError) || promptLength > maxPromptLength
             "
             aria-describedby="generation-prompt-feedback"
-            class="block [field-sizing:content] max-h-52 min-h-20 w-full resize-none overflow-y-auto rounded-lg border border-input bg-background px-3 py-2.5 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            class="block [field-sizing:content] max-h-52 min-h-20 w-full resize-none overflow-y-auto rounded-lg border border-input bg-background px-3 py-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150"
         />
 
         <div id="generation-prompt-feedback" class="empty:hidden">
@@ -108,42 +115,54 @@ function addReference() {
         </div>
 
         <div class="flex flex-wrap items-end gap-2 border-t pt-3 sm:gap-2.5">
-            <label
-                class="min-w-0 flex-1 basis-[5.5rem] text-xs font-medium sm:flex-none"
-            >
-                <span class="mb-1 block">Image shape</span>
-                <select
-                    v-model="size"
-                    :disabled="submitting"
-                    class="min-h-10 w-full rounded-md border border-input bg-background px-1.5 text-[13px] sm:w-32 sm:px-2.5 sm:text-sm"
+            <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
+                <label
+                    for="generation-shape"
+                    class="mb-1 block text-xs font-medium"
+                    >Image shape</label
                 >
-                    <option
-                        v-for="option in sizeOptions"
-                        :key="option.value"
-                        :value="option.value"
+                <Select v-model="size" :disabled="submitting">
+                    <SelectTrigger
+                        id="generation-shape"
+                        type="button"
+                        class="h-10 w-full sm:w-32"
                     >
-                        {{ option.label }}
-                    </option>
-                </select>
-            </label>
-            <label
-                class="min-w-0 flex-1 basis-[5.5rem] text-xs font-medium sm:flex-none"
-            >
-                <span class="mb-1 block">Quality</span>
-                <select
-                    v-model="quality"
-                    :disabled="submitting"
-                    class="min-h-10 w-full rounded-md border border-input bg-background px-1.5 text-[13px] sm:w-28 sm:px-2.5 sm:text-sm"
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem
+                            v-for="option in sizeOptions"
+                            :key="option.value"
+                            :value="option.value"
+                            >{{ option.label }}</SelectItem
+                        >
+                    </SelectContent>
+                </Select>
+            </div>
+            <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
+                <label
+                    for="generation-quality"
+                    class="mb-1 block text-xs font-medium"
+                    >Quality</label
                 >
-                    <option
-                        v-for="(label, value) in qualityLabels"
-                        :key="value"
-                        :value="value"
+                <Select v-model="quality" :disabled="submitting">
+                    <SelectTrigger
+                        id="generation-quality"
+                        type="button"
+                        class="h-10 w-full sm:w-28"
                     >
-                        {{ label }}
-                    </option>
-                </select>
-            </label>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem
+                            v-for="(label, value) in qualityLabels"
+                            :key="value"
+                            :value="value"
+                            >{{ label }}</SelectItem
+                        >
+                    </SelectContent>
+                </Select>
+            </div>
             <Dialog :open="referenceOpen" @update:open="setReferenceOpen">
                 <DialogTrigger as-child>
                     <Button

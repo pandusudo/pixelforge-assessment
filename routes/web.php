@@ -6,11 +6,13 @@ use App\Http\Controllers\GenerationHistoryController;
 use App\Http\Controllers\GenerationStatusController;
 use App\Http\Controllers\SubmitGenerationController;
 use App\Http\Controllers\UsageController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
-Route::get('/', function (Request $request) {
-    return to_route($request->user() ? 'generate' : 'login');
+Route::get('/', function () {
+    return Inertia::render('Landing', [
+        'canRegister' => Route::has('register'),
+    ]);
 })->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
