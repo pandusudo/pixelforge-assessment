@@ -190,7 +190,7 @@ function keyboard(event: KeyboardEvent) {
             <button
                 type="button"
                 aria-label="Preview image"
-                class="absolute inset-0 size-full cursor-zoom-in focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+                class="absolute inset-0 size-full cursor-zoom-in hover:[&>img]:brightness-75 motion-safe:[&>img]:transition-[filter] motion-safe:[&>img]:duration-150 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
             >
                 <slot />
             </button>
@@ -201,12 +201,14 @@ function keyboard(event: KeyboardEvent) {
                 class="fixed inset-0 z-50 overflow-hidden text-white"
                 :aria-describedby="undefined"
                 @keydown="keyboard"
+                @click.self="setOpen(false)"
             >
                 <DialogTitle class="sr-only">Image preview</DialogTitle>
                 <div
                     ref="viewport"
                     class="absolute inset-3 touch-none overflow-hidden overscroll-none sm:inset-5"
                     @wheel.prevent="wheelZoom"
+                    @click.self="setOpen(false)"
                 >
                     <img
                         v-if="!failed"
@@ -236,13 +238,14 @@ function keyboard(event: KeyboardEvent) {
                     <p
                         v-else
                         role="alert"
-                        class="absolute inset-0 grid place-items-center"
+                        class="pointer-events-none absolute inset-0 grid place-items-center"
                     >
                         Image unavailable or expired
                     </p>
                 </div>
                 <div
                     class="absolute top-4 right-4 flex gap-2 sm:top-6 sm:right-6"
+                    @click.self="setOpen(false)"
                 >
                     <button
                         type="button"
