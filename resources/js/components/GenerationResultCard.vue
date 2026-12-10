@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleAlert, Clock3, ImageOff, LoaderCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import GenerationDownloadButton from '@/components/GenerationDownloadButton.vue';
 import { Button } from '@/components/ui/button';
 import { formatUsd, formatUsdRange } from '@/lib/formatUsd';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
@@ -27,6 +28,12 @@ const image = computed(() => {
         ? imageUrl
         : null;
 });
+
+const canDownload = computed(
+    () =>
+        props.generation.status === 'Succeeded' &&
+        Boolean(props.generation.imageUrl),
+);
 
 const estimate = computed(() => {
     const range = props.generation.estimate;
@@ -110,7 +117,7 @@ const actual = computed(() => {
         </div>
         <template v-if="workspace">
             <div v-if="!isGenerationActive(generation)" class="space-y-3 p-4">
-                <div class="flex items-center">
+                <div class="flex flex-wrap items-start gap-2">
                     <Button
                         type="button"
                         variant="outline"
@@ -119,6 +126,10 @@ const actual = computed(() => {
                         @click="$emit('reuse')"
                         >Reuse prompt</Button
                     >
+                    <GenerationDownloadButton
+                        v-if="canDownload"
+                        :generation-id="generation.id"
+                    />
                 </div>
                 <details class="border-t pt-3 text-sm">
                     <summary class="cursor-pointer font-medium">
@@ -200,6 +211,10 @@ const actual = computed(() => {
                     </dd>
                 </div>
             </dl>
+            <GenerationDownloadButton
+                v-if="canDownload"
+                :generation-id="generation.id"
+            />
         </div>
     </div>
 </template>

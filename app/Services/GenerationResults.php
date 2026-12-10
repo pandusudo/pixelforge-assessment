@@ -10,12 +10,18 @@ class GenerationResults
     /** @return Builder<Generation> */
     public function query(int $userId): Builder
     {
+        return $this->snapshotQuery()->where('generations.user_id', $userId);
+    }
+
+    /** @return Builder<Generation> */
+    public function snapshotQuery(): Builder
+    {
         return Generation::query()
-            ->where('generations.user_id', $userId)
             ->whereNotNull('generations.pixelforge_id')
             ->leftJoin('pixelforge_generation_states as states', 'states.id', '=', 'generations.pixelforge_id')
             ->select(
-                'generations.id', 'generations.prompt', 'generations.created_at',
+                'generations.id', 'generations.user_id', 'generations.pixelforge_id',
+                'generations.prompt', 'generations.created_at', 'generations.image_archived_at',
                 'generations.estimate_minimum_microdollars', 'generations.estimate_maximum_microdollars',
                 'states.status', 'states.snapshot', 'states.actual_cost_quarter_nanodollars',
             )
@@ -39,7 +45,9 @@ class GenerationResults
             'status' => ucfirst($status),
             'delayed' => in_array($status, ['queued', 'processing'], true)
                 && $generation->created_at->lte(now()->subMinutes(2)),
-            'imageUrl' => $status === 'succeeded' ? $this->imageUrl($snapshot->image_url ?? null, $snapshot->image_url_expires_at ?? null) : null,
+            'imageUrl' => $status === 'succeeded' && $generation->image_archived_at !== null
+                ? route('generations.image', $generation->id, absolute: false)
+                : $this->providerImageUrl($generation),
             'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? null) {
                 'generation_failed' => 'Pixelforge could not generate an image from this prompt.',
                 'internal_error' => 'Pixelforge encountered a temporary error. You can try again.',
@@ -55,6 +63,18 @@ class GenerationResults
                 default => null,
             },
         ];
+    }
+
+    public function providerImageUrl(Generation $generation): ?string
+    {
+        if ($generation->getAttribute('status') !== 'succeeded') {
+            return null;
+        }
+
+        $raw = $generation->getAttribute('snapshot');
+        $snapshot = is_string($raw) ? json_decode($raw) : null;
+
+        return $this->imageUrl($snapshot->image_url ?? null, $snapshot->image_url_expires_at ?? null);
     }
 
     private function imageUrl(mixed $url, mixed $expiresAt): ?string
