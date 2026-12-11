@@ -20,6 +20,8 @@ class UsageController
             ->get();
 
         return Inertia::render('Usage', [
+            'recordOnboardingVisit' => $request->user()->onboarding_step !== null
+                && $request->user()->onboarding_usage_at === null,
             'totalSpent' => $results->actualCostUsd($charges->sum('actual_cost_quarter_nanodollars')),
             'billedCount' => $charges->count(),
             'charges' => $charges->map(fn (Generation $generation) => [

@@ -29,7 +29,33 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('generate', absolute: false));
+        $response->assertRedirect(route('dashboard', absolute: false));
+        $this->get(route('dashboard'))->assertRedirect(route('generate'));
+    }
+
+    public function test_login_resumes_pending_onboarding(): void
+    {
+        $user = User::factory()->create(['onboarding_step' => 1]);
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('dashboard', absolute: false));
+        $this->get(route('dashboard'))->assertRedirect(route('getting-started'));
+    }
+
+    public function test_dashboard_redirects_to_generate_when_all_tasks_are_resolved(): void
+    {
+        $user = User::factory()->create(['onboarding_step' => 1, 'onboarding_skipped_tasks' => 7]);
+
+        $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('generate'));
+    }
+
+    public function test_login_preserves_the_intended_destination(): void
+    {
+        $user = User::factory()->create(['onboarding_step' => 0]);
+        $this->get(route('history'))->assertRedirect(route('login'));
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('history'));
     }
 
     public function test_users_with_two_factor_enabled_are_redirected_to_two_factor_challenge()

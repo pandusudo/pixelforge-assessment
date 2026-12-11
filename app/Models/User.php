@@ -18,6 +18,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 /**
  * @property int $id
  * @property int|null $onboarding_step
+ * @property Carbon|null $onboarding_usage_at
+ * @property Carbon|null $onboarding_history_at
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
@@ -30,7 +32,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'credit_grant_quarter_nanodollars', 'onboarding_step'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'credit_grant_quarter_nanodollars', 'onboarding_step', 'onboarding_usage_at', 'onboarding_history_at', 'onboarding_skipped_tasks'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -57,6 +59,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'onboarding_step' => 'integer',
+            'onboarding_usage_at' => 'datetime',
+            'onboarding_history_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
         ];
     }

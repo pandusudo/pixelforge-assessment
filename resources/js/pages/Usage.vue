@@ -1,27 +1,62 @@
 <script setup lang="ts">
+import { useOnboardingVisit } from '@/composables/useOnboardingVisit';
 import { Head } from '@inertiajs/vue3';
+import OnboardingGuide from '@/components/OnboardingGuide.vue';
 import DashboardPage from '@/components/DashboardPage.vue';
 import CreditCheckout from '@/components/CreditCheckout.vue';
 import { useCreditBalance } from '@/composables/useCreditBalance';
 import { formatUsd } from '@/lib/formatUsd';
 const creditBalance = useCreditBalance();
-defineProps<{
+const props = defineProps<{
+    recordOnboardingVisit: boolean;
     totalSpent: string;
     billedCount: number;
     charges: { id: number; date: string; prompt: string; actualCost: string }[];
 }>();
+const showGuide = useOnboardingVisit(
+    'usage',
+    () => props.recordOnboardingVisit,
+);
+
+const usageGuideSteps = [
+    {
+        target: 'usage-available',
+        title: 'Available credit',
+        text: 'This is the credit you can use to generate images right now. You can also see it at the bottom of the navigation menu.',
+    },
+    {
+        target: 'usage-reserved',
+        title: 'Reserved credit',
+        text: 'Credit is held while a generation is in progress. If it succeeds, you pay the actual cost. If it fails, the hold is released.',
+    },
+    {
+        target: 'usage-charges',
+        title: 'Generation charges',
+        text: 'See what each successful generation cost. Total spent and Billed images summarize these charges. This list is empty until your first billed image.',
+    },
+] as const;
 </script>
 
 <template>
     <Head title="Usage" />
 
     <DashboardPage title="Usage">
+        <OnboardingGuide
+            v-if="showGuide && creditBalance"
+            :steps="usageGuideSteps"
+            finish-label="Done"
+            focus-target-on-finish
+        />
         <template #actions>
             <CreditCheckout v-if="creditBalance" />
         </template>
 
         <dl class="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div v-if="creditBalance" class="studio-panel min-w-0 p-3 sm:p-4">
+            <div
+                v-if="creditBalance"
+                data-onboarding-target="usage-available"
+                class="studio-panel min-w-0 p-3 sm:p-4"
+            >
                 <dt class="text-sm text-muted-foreground">Available credit</dt>
                 <dd
                     class="mt-2 text-lg font-semibold wrap-anywhere text-primary tabular-nums sm:text-xl"
@@ -29,7 +64,11 @@ defineProps<{
                     {{ formatUsd(creditBalance.available) }}
                 </dd>
             </div>
-            <div v-if="creditBalance" class="studio-panel min-w-0 p-3 sm:p-4">
+            <div
+                v-if="creditBalance"
+                data-onboarding-target="usage-reserved"
+                class="studio-panel min-w-0 p-3 sm:p-4"
+            >
                 <dt class="text-sm text-muted-foreground">Reserved credit</dt>
                 <dd
                     class="mt-2 text-lg font-semibold wrap-anywhere tabular-nums sm:text-xl"
@@ -60,7 +99,11 @@ defineProps<{
             aria-labelledby="charges-heading"
             class="studio-panel overflow-hidden"
         >
-            <header class="border-b px-4 py-3">
+            <header
+                data-onboarding-target="usage-charges"
+                tabindex="-1"
+                class="border-b px-4 py-3"
+            >
                 <h2 id="charges-heading" class="font-semibold">
                     Generation charges
                 </h2>

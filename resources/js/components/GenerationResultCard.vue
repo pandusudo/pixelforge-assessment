@@ -10,6 +10,7 @@ import { isGenerationActive, type GenerationResult } from '@/types/generation';
 const props = defineProps<{
     generation: GenerationResult;
     workspace?: boolean;
+    highlightDownload?: boolean;
     reuseDisabled?: boolean;
 }>();
 defineEmits<{ reuse: [] }>();
@@ -220,6 +221,9 @@ const actual = computed(() => {
             <GenerationDownloadButton
                 v-if="canDownload"
                 :generation-id="generation.id"
+                :onboarding-target="
+                    highlightDownload ? 'history-download' : undefined
+                "
             />
         </div>
     </div>

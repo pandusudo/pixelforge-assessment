@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Builder;
 
 class GenerationResults
 {
+    public function hasSucceeded(int $userId): bool
+    {
+        return $this->query($userId)->where('states.status', 'succeeded')->exists();
+    }
+
     /** @return Builder<Generation> */
     public function query(int $userId): Builder
     {

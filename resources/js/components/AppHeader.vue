@@ -1,39 +1,27 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import {
     ChartNoAxesColumn,
     History,
     Menu,
     Settings,
     Sparkles,
-    Wallet,
 } from '@lucide/vue';
 import { ref } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
-import UserMenuContent from '@/components/UserMenuContent.vue';
+import AppSidebarFooter from '@/components/AppSidebarFooter.vue';
 import { Button } from '@/components/ui/button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
     Sheet,
     SheetContent,
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { useCreditBalance } from '@/composables/useCreditBalance';
-import { formatUsd } from '@/lib/formatUsd';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { useInitials } from '@/composables/useInitials';
 import { generate, history, usage, home } from '@/routes';
 import { edit as editProfile } from '@/routes/profile';
 
-const page = usePage();
-const { getInitials } = useInitials();
 const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
-const creditBalance = useCreditBalance();
 const menuOpen = ref(false);
 const links = [
     { label: 'Generate', href: generate(), icon: Sparkles },
@@ -56,12 +44,15 @@ function isActive(item: (typeof links)[number]) {
 
 <template>
     <aside
-        class="sticky top-0 col-start-1 row-span-2 row-start-1 hidden h-dvh self-start overflow-y-auto border-r bg-card px-3 py-3 lg:block"
+        class="sticky top-0 col-start-1 row-start-1 hidden h-dvh flex-col self-start overflow-hidden border-r bg-card px-3 py-3 lg:flex"
     >
         <Link :href="home()" class="flex items-center gap-2.5 rounded-md px-2">
             <AppLogo />
         </Link>
-        <nav class="mt-6 grid gap-1" aria-label="Workspace">
+        <nav
+            class="mt-6 grid min-h-0 flex-1 content-start gap-1 overflow-y-auto"
+            aria-label="Workspace"
+        >
             <Link
                 v-for="item in links"
                 :key="item.label"
@@ -70,7 +61,7 @@ function isActive(item: (typeof links)[number]) {
                 "
                 :href="item.href"
                 :aria-current="isActive(item) ? 'page' : undefined"
-                class="studio-nav-link flex items-center gap-2.5"
+                class="studio-nav-link flex items-center gap-2.5 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
             >
                 <component
                     :is="item.icon"
@@ -80,9 +71,10 @@ function isActive(item: (typeof links)[number]) {
                 {{ item.label }}
             </Link>
         </nav>
+        <AppSidebarFooter />
     </aside>
 
-    <header class="border-b bg-background lg:col-start-2 lg:row-start-1">
+    <header class="border-b bg-background lg:hidden">
         <div
             class="studio-container flex min-h-14 items-center gap-2 py-2 sm:gap-4"
         >
@@ -98,15 +90,21 @@ function isActive(item: (typeof links)[number]) {
                         <Menu />
                     </Button>
                 </SheetTrigger>
-                <SheetContent side="left" class="w-72 p-6">
+                <SheetContent
+                    side="left"
+                    class="flex w-72 max-w-full flex-col overflow-hidden p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                >
                     <SheetTitle>Navigation</SheetTitle>
-                    <nav class="grid gap-1" aria-label="Workspace">
+                    <nav
+                        class="grid min-h-0 flex-1 content-start gap-1 overflow-y-auto"
+                        aria-label="Workspace"
+                    >
                         <Link
                             v-for="item in links"
                             :key="item.label"
                             :href="item.href"
                             :aria-current="isActive(item) ? 'page' : undefined"
-                            class="studio-nav-link flex items-center gap-2.5"
+                            class="studio-nav-link flex items-center gap-2.5 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
                             @click="menuOpen = false"
                         >
                             <component
@@ -117,6 +115,7 @@ function isActive(item: (typeof links)[number]) {
                             {{ item.label }}
                         </Link>
                     </nav>
+                    <AppSidebarFooter mobile @navigate="menuOpen = false" />
                 </SheetContent>
             </Sheet>
             <Link
@@ -125,37 +124,6 @@ function isActive(item: (typeof links)[number]) {
             >
                 <AppLogo />
             </Link>
-            <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-                <Link
-                    v-if="creditBalance"
-                    data-onboarding-target="balance"
-                    :href="usage()"
-                    :aria-label="`Credit balance: ${formatUsd(creditBalance.available)}. View Usage.`"
-                    class="flex min-h-9 items-center gap-1.5 rounded-full border bg-card px-2.5 text-xs font-medium tabular-nums hover:bg-accent"
-                >
-                    <Wallet
-                        class="hidden size-4 text-primary sm:block"
-                        aria-hidden="true"
-                    />
-                    {{ formatUsd(creditBalance.available) }}
-                </Link>
-                <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            class="rounded-full bg-card text-xs text-primary"
-                            aria-label="Account menu"
-                            data-test="sidebar-menu-button"
-                        >
-                            {{ getInitials(page.props.auth.user.name) }}
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" class="w-56">
-                        <UserMenuContent :user="page.props.auth.user" />
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
         </div>
     </header>
 </template>

@@ -59,6 +59,17 @@ class EmailVerificationTest extends TestCase
         $response->assertRedirect(route('generate', absolute: false).'?verified=1');
     }
 
+    public function test_new_users_open_getting_started_after_verification(): void
+    {
+        $user = User::factory()->unverified()->create(['onboarding_step' => 0]);
+        $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(60), [
+            'id' => $user->id,
+            'hash' => sha1($user->email),
+        ]);
+
+        $this->actingAs($user)->get($verificationUrl)->assertRedirect(route('getting-started'));
+    }
+
     public function test_email_is_not_verified_with_invalid_hash()
     {
         $user = User::factory()->unverified()->create();

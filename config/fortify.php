@@ -75,6 +75,10 @@ return [
 
     'home' => '/generate',
 
+    'redirects' => [
+        'login' => '/dashboard',
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Fortify Routes Prefix / Subdomain

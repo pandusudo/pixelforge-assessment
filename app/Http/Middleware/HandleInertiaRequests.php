@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\GenerationCredits;
+use App\Services\GettingStarted;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'gettingStartedOpen' => fn () => app(GettingStarted::class)->tasks($request->user()) !== null,
             'creditBalance' => function () use ($request) {
                 $user = $request->user();
 

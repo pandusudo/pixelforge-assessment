@@ -3,7 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import DashboardPage from '@/components/DashboardPage.vue';
 import { Images, LoaderCircle } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
-import GenerationOnboarding from '@/components/GenerationOnboarding.vue';
+import OnboardingGuide from '@/components/OnboardingGuide.vue';
 import GenerationComposer from '@/components/GenerationComposer.vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,26 @@ import {
 import { history } from '@/routes';
 import { type GenerationResult } from '@/types/generation';
 
+const generationGuideSteps = [
+    {
+        target: 'settings',
+        title: 'Choose your image settings',
+        text: 'Image shape sets the frame. Quality controls the level of detail. Add an optional reference image to guide the result.',
+    },
+    {
+        target: 'cost',
+        title: 'Check the estimated cost',
+        text: 'This shows the estimated credit cost before you generate. It updates as you change the settings, add references, or write your prompt.',
+    },
+    {
+        target: 'prompt',
+        title: 'Write your prompt',
+        text: 'Describe what you want to see. Include the subject, setting, or style, then review the cost and select Generate image.',
+    },
+] as const;
+
 const props = defineProps<{
-    onboardingStep: 1 | 2 | 3 | null;
+    showGenerationGuide: boolean;
     pricing: Pricing | null;
     generations: GenerationResult[];
 }>();
@@ -143,9 +161,13 @@ async function submit() {
 
 <template>
     <Head title="Generate" />
-    <GenerationOnboarding v-if="onboardingStep !== null" />
-
     <DashboardPage title="Generate images" class="max-w-[68rem]">
+        <OnboardingGuide
+            v-if="showGenerationGuide"
+            :steps="generationGuideSteps"
+            finish-label="Write prompt"
+            focus-target-on-finish
+        />
         <GenerationComposer
             ref="composer"
             v-model:prompt="prompt"

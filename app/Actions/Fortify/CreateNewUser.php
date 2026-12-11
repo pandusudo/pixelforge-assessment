@@ -25,7 +25,7 @@ class CreateNewUser implements CreatesNewUsers
         ])->validate();
 
         return User::query()->forceCreate([
-            'onboarding_step' => 1,
+            'onboarding_step' => 0,
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],

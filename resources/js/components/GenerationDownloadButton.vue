@@ -4,7 +4,10 @@ import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { download } from '@/routes/generations';
 
-const props = defineProps<{ generationId: number }>();
+const props = defineProps<{
+    generationId: number;
+    onboardingTarget?: string;
+}>();
 const downloading = ref(false);
 const error = ref('');
 
@@ -52,6 +55,7 @@ async function downloadImage() {
     <div class="min-w-0">
         <Button
             type="button"
+            :data-onboarding-target="onboardingTarget"
             variant="outline"
             size="sm"
             :disabled="downloading"

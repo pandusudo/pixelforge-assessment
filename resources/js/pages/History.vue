@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useOnboardingVisit } from '@/composables/useOnboardingVisit';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import OnboardingGuide from '@/components/OnboardingGuide.vue';
 import DashboardPage from '@/components/DashboardPage.vue';
 import { useDocumentVisibility } from '@vueuse/core';
 import { Images, Plus } from '@lucide/vue';
@@ -16,7 +18,10 @@ import {
 import { generate } from '@/routes';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
-const props = defineProps<{ generations: GenerationResult[] }>();
+const props = defineProps<{
+    recordOnboardingVisit: boolean;
+    generations: GenerationResult[];
+}>();
 
 const statuses = ['Queued', 'Processing', 'Succeeded', 'Failed'] as const;
 const statusFilter = ref('All statuses');
@@ -92,6 +97,67 @@ onMounted(() => {
 onBeforeUnmount(() => {
     mounted = false;
 });
+const showGuide = useOnboardingVisit(
+    'history',
+    () => props.recordOnboardingVisit,
+);
+
+// Keep the number of steps stable during the tour, even if polling updates the list.
+const guideHasHistory = ref(false);
+watch(
+    showGuide,
+    (show) => {
+        if (show) guideHasHistory.value = props.generations.length > 0;
+    },
+    { flush: 'sync' },
+);
+
+const downloadableResult = computed(() =>
+    visibleGenerations.value.find(
+        ({ status, imageUrl }) => status === 'Succeeded' && imageUrl,
+    ),
+);
+
+const historyGuideSteps = computed(() => {
+    const emptyStep =
+        statusFilter.value === 'All statuses'
+            ? {
+                  target: 'history-generate',
+                  title: 'Make your first image',
+                  text: 'Your generations will appear here. Select Generate an image when you’re ready to make one.',
+              }
+            : {
+                  target: 'history-clear-filter',
+                  title: 'See all generations',
+                  text: 'No generations match this status. Select Clear filter to see all your generations again.',
+              };
+    if (!guideHasHistory.value) return [emptyStep];
+
+    const result = visibleGenerations.value[0];
+    return [
+        {
+            target: 'history-filter',
+            title: 'Filter by status',
+            text: 'Show successful images, generations still in the queue or processing, or attempts that failed.',
+        },
+        result
+            ? {
+                  target: 'history-result',
+                  title: 'Read the result',
+                  text: 'See when the image was requested, its status, the prompt used, and the actual cost when available.',
+              }
+            : emptyStep,
+        ...(downloadableResult.value
+            ? [
+                  {
+                      target: 'history-download',
+                      title: 'Preview and download',
+                      text: 'Select the image to open a larger preview, or select Download image to save it.',
+                  },
+              ]
+            : []),
+    ];
+});
 </script>
 
 <template>
@@ -120,6 +186,7 @@ onBeforeUnmount(() => {
             </p>
             <Select v-model="statusFilter">
                 <SelectTrigger
+                    data-onboarding-target="history-filter"
                     aria-label="Filter by status"
                     class="w-40 bg-card"
                 >
@@ -155,11 +222,16 @@ onBeforeUnmount(() => {
                 as-child
                 variant="outline"
             >
-                <Link :href="generate()">Generate an image</Link>
+                <Link
+                    :href="generate()"
+                    data-onboarding-target="history-generate"
+                    >Generate an image</Link
+                >
             </Button>
             <Button
                 v-else
                 variant="outline"
+                data-onboarding-target="history-clear-filter"
                 @click="statusFilter = 'All statuses'"
                 >Clear filter</Button
             >
@@ -170,12 +242,33 @@ onBeforeUnmount(() => {
             class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
         >
             <li
-                v-for="generation in visibleGenerations"
+                v-for="(generation, index) in visibleGenerations"
+                :data-onboarding-target="
+                    index === 0 ? 'history-result' : undefined
+                "
+                :tabindex="index === 0 ? -1 : undefined"
                 :key="generation.id"
                 class="flex min-w-0 flex-col"
             >
-                <GenerationResultCard :generation="generation" class="flex-1" />
+                <GenerationResultCard
+                    :generation="generation"
+                    :highlight-download="
+                        showGuide &&
+                        guideHasHistory &&
+                        generation.id === downloadableResult?.id
+                    "
+                    class="flex-1"
+                />
             </li>
         </ul>
+        <OnboardingGuide
+            v-if="
+                showGuide &&
+                (guideHasHistory || visibleGenerations.length === 0)
+            "
+            :steps="historyGuideSteps"
+            finish-label="Done"
+            focus-target-on-finish
+        />
     </DashboardPage>
 </template>

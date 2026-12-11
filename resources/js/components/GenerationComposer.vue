@@ -116,110 +116,120 @@ function addReference() {
         </div>
 
         <div class="flex flex-wrap items-end gap-2 border-t pt-3 sm:gap-2.5">
-            <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
-                <label
-                    for="generation-shape"
-                    class="mb-1 block text-xs font-medium"
-                    >Image shape</label
-                >
-                <Select v-model="size" :disabled="submitting">
-                    <SelectTrigger
-                        id="generation-shape"
-                        type="button"
-                        class="h-10 w-full sm:w-32"
+            <div
+                data-onboarding-target="settings"
+                class="flex min-w-0 flex-[1_1_auto] flex-wrap items-end gap-2 sm:gap-2.5"
+            >
+                <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
+                    <label
+                        for="generation-shape"
+                        class="mb-1 block text-xs font-medium"
+                        >Image shape</label
                     >
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="option in sizeOptions"
-                            :key="option.value"
-                            :value="option.value"
-                            >{{ option.label }}</SelectItem
+                    <Select v-model="size" :disabled="submitting">
+                        <SelectTrigger
+                            id="generation-shape"
+                            type="button"
+                            class="h-10 w-full sm:w-32"
                         >
-                    </SelectContent>
-                </Select>
-            </div>
-            <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
-                <label
-                    for="generation-quality"
-                    class="mb-1 block text-xs font-medium"
-                    >Quality</label
-                >
-                <Select v-model="quality" :disabled="submitting">
-                    <SelectTrigger
-                        id="generation-quality"
-                        type="button"
-                        class="h-10 w-full sm:w-28"
-                    >
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem
-                            v-for="(label, value) in qualityLabels"
-                            :key="value"
-                            :value="value"
-                            >{{ label }}</SelectItem
-                        >
-                    </SelectContent>
-                </Select>
-            </div>
-            <Dialog :open="referenceOpen" @update:open="setReferenceOpen">
-                <DialogTrigger as-child>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        class="min-h-10 text-xs sm:text-sm"
-                        aria-label="Add reference URL"
-                        :disabled="
-                            submitting || references.length >= maxReferences
-                        "
-                    >
-                        <Plus />
-                        <span class="hidden min-[360px]:inline">Reference</span>
-                    </Button>
-                </DialogTrigger>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Add reference image</DialogTitle>
-                        <DialogDescription
-                            >Paste an HTTP or HTTPS image URL. You can add up to
-                            four references.</DialogDescription
-                        >
-                    </DialogHeader>
-                    <div class="space-y-3">
-                        <label
-                            for="generation-reference"
-                            class="text-sm font-medium"
-                            >Image URL</label
-                        >
-                        <Input
-                            id="generation-reference"
-                            v-model="reference"
-                            @keydown.enter.prevent="addReference"
-                            inputmode="url"
-                            placeholder="https://example.com/image.png"
-                        />
-                        <p
-                            v-if="referenceError"
-                            role="alert"
-                            class="text-sm text-destructive-foreground"
-                        >
-                            {{ referenceError }}
-                        </p>
-                        <DialogFooter>
-                            <Button type="button" @click="addReference"
-                                >Add reference</Button
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="option in sizeOptions"
+                                :key="option.value"
+                                :value="option.value"
+                                >{{ option.label }}</SelectItem
                             >
-                        </DialogFooter>
-                    </div>
-                </DialogContent>
-            </Dialog>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div class="min-w-0 flex-1 basis-[5.5rem] sm:flex-none">
+                    <label
+                        for="generation-quality"
+                        class="mb-1 block text-xs font-medium"
+                        >Quality</label
+                    >
+                    <Select v-model="quality" :disabled="submitting">
+                        <SelectTrigger
+                            id="generation-quality"
+                            type="button"
+                            class="h-10 w-full sm:w-28"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="(label, value) in qualityLabels"
+                                :key="value"
+                                :value="value"
+                                >{{ label }}</SelectItem
+                            >
+                        </SelectContent>
+                    </Select>
+                </div>
+                <Dialog :open="referenceOpen" @update:open="setReferenceOpen">
+                    <DialogTrigger as-child>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="min-h-10 text-xs sm:text-sm"
+                            aria-label="Add reference URL"
+                            :disabled="
+                                submitting || references.length >= maxReferences
+                            "
+                        >
+                            <Plus />
+                            <span class="hidden min-[360px]:inline"
+                                >Reference</span
+                            >
+                        </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Add reference image</DialogTitle>
+                            <DialogDescription
+                                >Paste an HTTP or HTTPS image URL. You can add
+                                up to four references.</DialogDescription
+                            >
+                        </DialogHeader>
+                        <div class="space-y-3">
+                            <label
+                                for="generation-reference"
+                                class="text-sm font-medium"
+                                >Image URL</label
+                            >
+                            <Input
+                                id="generation-reference"
+                                v-model="reference"
+                                @keydown.enter.prevent="addReference"
+                                inputmode="url"
+                                placeholder="https://example.com/image.png"
+                            />
+                            <p
+                                v-if="referenceError"
+                                role="alert"
+                                class="text-sm text-destructive-foreground"
+                            >
+                                {{ referenceError }}
+                            </p>
+                            <DialogFooter>
+                                <Button type="button" @click="addReference"
+                                    >Add reference</Button
+                                >
+                            </DialogFooter>
+                        </div>
+                    </DialogContent>
+                </Dialog>
+            </div>
             <div
                 class="flex min-w-0 grow basis-full flex-wrap items-center justify-between gap-2.5 min-[900px]:ml-auto min-[900px]:grow-0 min-[900px]:basis-auto"
             >
-                <output class="min-w-0 text-xs text-muted-foreground">
+                <output
+                    data-onboarding-target="cost"
+                    class="min-w-0 text-xs text-muted-foreground"
+                >
                     Estimated cost
                     <span
                         class="block font-medium wrap-anywhere text-foreground tabular-nums"

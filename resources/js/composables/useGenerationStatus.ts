@@ -59,7 +59,7 @@ export function useGenerationStatus(
         }
 
         router.reload({
-            only: ['generations', 'creditBalance'],
+            only: ['generations', 'creditBalance', 'gettingStartedOpen'],
             headers:
                 currentGenerationId.value === null
                     ? undefined

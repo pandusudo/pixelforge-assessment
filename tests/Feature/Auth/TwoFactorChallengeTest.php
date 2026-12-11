@@ -26,6 +26,17 @@ class TwoFactorChallengeTest extends TestCase
         $response->assertRedirect(route('login'));
     }
 
+    public function test_successful_two_factor_login_resumes_pending_onboarding(): void
+    {
+        $user = User::factory()->withTwoFactor()->create(['onboarding_step' => 1]);
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('two-factor.login'));
+
+        $this->post(route('two-factor.login'), ['recovery_code' => 'recovery-code-1'])
+            ->assertRedirect(route('dashboard', absolute: false));
+        $this->get(route('dashboard'))->assertRedirect(route('getting-started'));
+    }
+
     public function test_two_factor_challenge_can_be_rendered(): void
     {
         Features::twoFactorAuthentication([
