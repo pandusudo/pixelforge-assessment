@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable([
     'pixelforge_id', 'prompt', 'submission_id', 'size', 'quality', 'reference_images',
     'estimate_minimum_microdollars', 'estimate_maximum_microdollars', 'retry_at',
+    'submission_status',
     'credit_reservation_quarter_nanodollars',
 ])]
 class Generation extends Model

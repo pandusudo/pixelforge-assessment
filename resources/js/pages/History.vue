@@ -23,7 +23,7 @@ const props = defineProps<{
     generations: GenerationResult[];
 }>();
 
-const statuses = ['Queued', 'Processing', 'Succeeded', 'Failed'] as const;
+const statuses = ['Sending', 'Review', 'Queued', 'Processing', 'Succeeded', 'Failed'] as const;
 const statusFilter = ref('All statuses');
 
 const visibleGenerations = computed(() => {

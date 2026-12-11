@@ -22,13 +22,13 @@ class GenerationResults
     public function snapshotQuery(): Builder
     {
         return Generation::query()
-            ->whereNotNull('generations.pixelforge_id')
+            ->where(fn ($query) => $query->whereNotNull('generations.pixelforge_id')->orWhereNotNull('generations.submission_status'))
             ->leftJoin('pixelforge_generation_states as states', 'states.id', '=', 'generations.pixelforge_id')
             ->select(
                 'generations.id', 'generations.user_id', 'generations.pixelforge_id',
                 'generations.prompt', 'generations.created_at', 'generations.image_archived_at',
                 'generations.estimate_minimum_microdollars', 'generations.estimate_maximum_microdollars',
-                'states.status', 'states.snapshot', 'states.actual_cost_quarter_nanodollars',
+                'generations.submission_status', 'generations.submission_error', 'states.status', 'states.snapshot', 'states.actual_cost_quarter_nanodollars',
             )
             ->withCasts(['actual_cost_quarter_nanodollars' => 'integer']);
     }
@@ -36,7 +36,12 @@ class GenerationResults
     /** @return array<string, mixed> */
     public function present(Generation $generation): array
     {
-        $status = $generation->getAttribute('status') ?? 'queued';
+        $status = $generation->getAttribute('status') ?? match ($generation->submission_status) {
+            'sending' => 'sending',
+            'review' => 'review',
+            'rejected' => 'failed',
+            default => 'queued',
+        };
         $storedSnapshot = $generation->getAttribute('snapshot');
         $snapshot = is_string($storedSnapshot) ? json_decode($storedSnapshot) : null;
         $minimum = $generation->estimate_minimum_microdollars;
@@ -53,7 +58,12 @@ class GenerationResults
             'imageUrl' => $status === 'succeeded' && $generation->image_archived_at !== null
                 ? route('generations.image', $generation->id, absolute: false)
                 : $this->providerImageUrl($generation),
-            'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? null) {
+            'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? $generation->submission_error) {
+                'content_policy_violation' => 'Pixelforge rejected this prompt. Edit it and try again.',
+                'validation_failed' => 'Pixelforge rejected the generation settings.',
+                'overloaded', 'rate_limit_exceeded', 'concurrency_limit_exceeded' => 'Pixelforge is busy. Try again shortly.',
+                'daily_limit_exceeded' => 'Pixelforge’s daily limit has been reached. Try again after midnight UTC.',
+                'missing_api_key', 'invalid_api_key' => 'Image generation is unavailable.',
                 'generation_failed' => 'Pixelforge could not generate an image from this prompt.',
                 'internal_error' => 'Pixelforge encountered a temporary error. You can try again.',
                 default => 'Image generation failed. You can try again.',

@@ -301,6 +301,23 @@ class SubmitGenerationTest extends TestCase
             ->where('totalSpent', '0.00'));
     }
 
+    public function test_scheduler_recovers_a_pending_submission_with_no_queued_job(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->fakeSubmit(Http::response($this->snapshot(), 202));
+
+        $response = $this->postJson('/generate', $this->submission())->assertAccepted()
+            ->assertJsonPath('generation.status', 'Sending');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('jobs', 1);
+        DB::table('jobs')->delete();
+
+        $this->artisan('pixelforge:dispatch-submissions')->assertSuccessful();
+        $this->artisan('queue:work', ['--once' => true])->assertSuccessful();
+        $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Queued');
+        Http::assertSentCount(3);
+    }
+
     public function test_retry_after_timeout_replays_the_same_provider_request(): void
     {
         $requests = [];
@@ -315,13 +332,14 @@ class SubmitGenerationTest extends TestCase
             ]);
         });
 
-        $this->postJson('/generate', $this->submission())->assertServiceUnavailable();
+        $this->postJson('/generate', $this->submission())->assertAccepted()->assertJsonPath('generation.status', 'Sending');
         $this->assertDatabaseHas('generations', [
             'submission_id' => self::SUBMISSION_ID,
             'pixelforge_id' => null,
             'credit_reservation_quarter_nanodollars' => 21831 * 4000,
         ]);
-        $this->postJson('/generate', $this->submission())->assertAccepted();
+        $this->travel(5)->seconds();
+        $this->artisan('pixelforge:dispatch-submissions')->assertSuccessful();
         $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
             ->where('creditBalance.available', '4.53265625')
             ->where('creditBalance.reserved', '0.00'));
@@ -381,56 +399,58 @@ class SubmitGenerationTest extends TestCase
     public static function providerRejections(): array
     {
         return [
-            'request limit' => ['rate_limit_exceeded', 429, 429, 9],
-            'concurrency limit' => ['concurrency_limit_exceeded', 429, 429, 9],
-            'overload' => ['overloaded', 503, 503, 9],
-            'daily limit' => ['daily_limit_exceeded', 429, 429, null],
-            'validation error' => ['validation_failed', 422, 422, null],
+            'request limit' => ['rate_limit_exceeded', 429, true],
+            'concurrency limit' => ['concurrency_limit_exceeded', 429, true],
+            'overload' => ['overloaded', 503, true],
+            'daily limit' => ['daily_limit_exceeded', 429, false],
+            'validation error' => ['validation_failed', 422, false],
         ];
     }
 
     #[DataProvider('providerRejections')]
-    public function test_provider_rejections_are_reported_without_accepted_generation(
-        string $code,
-        int $providerStatus,
-        int $appStatus,
-        ?int $retryAfter,
-    ): void {
+    public function test_provider_rejections_are_recorded_in_history(string $code, int $providerStatus, bool $retry): void
+    {
         $this->freezeTime();
         $this->fakeSubmit(Http::response(['error' => ['code' => $code]], $providerStatus, ['Retry-After' => '9']));
 
         $response = $this->postJson('/generate', $this->submission())
-            ->assertStatus($appStatus)->assertJsonStructure(['message']);
-        $this->assertDatabaseHas('generations', ['submission_id' => self::SUBMISSION_ID, 'pixelforge_id' => null]);
+            ->assertAccepted()->assertJsonPath('generation.status', $retry ? 'Sending' : 'Failed');
+        $this->getJson('/generations/'.$response->json('id'))->assertOk()
+            ->assertJsonPath('status', $retry ? 'Sending' : 'Failed');
+        $this->assertDatabaseHas('generations', [
+            'submission_id' => self::SUBMISSION_ID,
+            'pixelforge_id' => null,
+            'submission_error' => $code,
+            'retry_at' => $retry ? now()->addSeconds(9)->toDateTimeString() : null,
+            'credit_reservation_quarter_nanodollars' => $retry ? 21831 * 4000 : null,
+        ]);
         $this->assertDatabaseCount('pixelforge_generation_states', 0);
-
-        if ($retryAfter === null) {
-            $response->assertHeaderMissing('Retry-After');
-        } else {
-            $response->assertHeader('Retry-After', (string) $retryAfter);
-            $this->postJson('/generate', $this->submission())->assertTooManyRequests()
-                ->assertHeader('Retry-After', (string) $retryAfter);
-        }
-
         Http::assertSentCount(3);
     }
 
-    public function test_retry_after_definite_rejection_requires_a_fresh_estimate(): void
+    public function test_ambiguous_submission_stops_after_five_attempts_and_can_be_replayed_by_an_operator(): void
     {
-        $this->freezeTime();
-        $this->fakeSubmit(
-            Http::response(['error' => ['code' => 'overloaded']], 503),
-            Http::sequence()->push(PixelforgePricing::payload())->push(PixelforgePricing::payload('50.00')),
-        );
+        $calls = 0;
+        $this->fakeSubmit(function () use (&$calls) {
+            if (++$calls <= 5) {
+                throw new ConnectionException('Timed out');
+            }
 
-        $this->postJson('/generate', $this->submission())->assertServiceUnavailable()->assertHeader('Retry-After', '2');
-        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
-            ->where('creditBalance.available', '5.00')
-            ->where('creditBalance.reserved', '0.00'));
-        $this->travel(2)->seconds();
-        $this->postJson('/generate', $this->submission())->assertConflict()
-            ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25331]);
-        Http::assertSentCount(4);
+            return Http::response($this->snapshot(), 202);
+        });
+
+        $response = $this->postJson('/generate', $this->submission())->assertAccepted();
+        foreach ([5, 15, 45, 120] as $delay) {
+            $this->travel($delay)->seconds();
+            $this->artisan('pixelforge:dispatch-submissions')->assertSuccessful();
+        }
+        $this->assertSame(5, $calls);
+        $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Review');
+        $this->assertDatabaseHas('generations', ['credit_reservation_quarter_nanodollars' => 21831 * 4000]);
+
+        $this->artisan('pixelforge:retry-submission', ['submission_id' => self::SUBMISSION_ID])->assertSuccessful();
+        $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Queued');
+        $this->assertDatabaseCount('generations', 1);
     }
 
     private function submission(array $overrides = []): array

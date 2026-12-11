@@ -17,7 +17,10 @@ defineEmits<{ reuse: [] }>();
 const failedImageUrl = ref<string | null>(null);
 const hasLongPrompt = computed(() => props.generation.prompt.length > 100);
 
+const statusLabels = { Sending: 'Sending to Pixelforge', Review: 'Needs review' };
 const statusStyles = {
+    Sending: 'bg-muted text-muted-foreground',
+    Review: 'bg-accent text-accent-foreground',
     Queued: 'bg-muted text-muted-foreground',
     Processing: 'bg-accent text-accent-foreground',
     Succeeded: 'bg-primary/10 text-primary',
@@ -96,6 +99,10 @@ const actual = computed(() => {
                                 You can check History later.</span
                             >
                         </p>
+                    </template>
+                    <template v-else-if="generation.status === 'Sending' || generation.status === 'Review'">
+                        <p class="text-sm">{{ statusLabels[generation.status] }}</p>
+                        <p v-if="generation.status === 'Review'" class="text-xs">Submission is unconfirmed. Credits remain reserved.</p>
                     </template>
                     <template v-else-if="generation.status === 'Queued'">
                         <Clock3 class="mx-auto size-6" aria-hidden="true" />
@@ -178,7 +185,7 @@ const actual = computed(() => {
                     :class="statusStyles[generation.status]"
                     role="status"
                 >
-                    {{ generation.status }}
+                    {{ generation.status === 'Sending' || generation.status === 'Review' ? statusLabels[generation.status] : generation.status }}
                 </span>
                 <time
                     :datetime="generation.date"

@@ -32,7 +32,7 @@ class SyncGeneration
             Generation::query()
                 ->where('submission_id', $submissionId)
                 ->whereNull('pixelforge_id')
-                ->update(['pixelforge_id' => $snapshot->id, 'retry_at' => null]);
+                ->update(['pixelforge_id' => $snapshot->id, 'retry_at' => null, 'submission_status' => null, 'submission_error' => null]);
         }
 
         $costs = $this->calculator->calculate($snapshot->status, $snapshot);

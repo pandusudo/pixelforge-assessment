@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\Pixelforge\SubmitGeneration;
+use App\Jobs\SendPixelforgeGeneration;
 use App\Models\Generation;
 use App\Models\User;
 use App\Services\GenerationCredits;
+use App\Services\GenerationResults;
 use App\Services\PixelforgePricing;
 use App\Services\PromptModeration;
 use Illuminate\Http\JsonResponse;
@@ -15,13 +16,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class SubmitGenerationController
 {
     public function __construct(
         private PromptModeration $moderation,
         private PixelforgePricing $pricing,
-        private SubmitGeneration $submit,
+        private GenerationResults $results,
         private GenerationCredits $credits,
     ) {}
 
@@ -71,16 +73,8 @@ class SubmitGenerationController
                 return response()->json(['message' => 'This submission ID is already in use.'], 409);
             }
 
-            // A missing outcome can mean Pixelforge accepted the original request before the connection dropped.
-            if ($generation->pixelforge_id !== null || $generation->retry_at === null) {
-                return $this->submit->handle($generation);
-            }
-
-            $retryAfter = now()->diffInSeconds($generation->retry_at);
-            if ($retryAfter > 0) {
-                return response()->json(['message' => 'Pixelforge asked us to wait before retrying.'], 429, [
-                    'Retry-After' => (string) ceil($retryAfter),
-                ]);
+            if ($generation->pixelforge_id !== null || $generation->submission_status !== null) {
+                return $this->accepted($generation);
             }
         }
 
@@ -140,7 +134,8 @@ class SubmitGenerationController
                 'estimate_minimum_microdollars' => $estimate['minimum'],
                 'estimate_maximum_microdollars' => $estimate['maximum'],
                 'credit_reservation_quarter_nanodollars' => $reservation,
-                'retry_at' => null,
+                'submission_status' => 'sending',
+                'retry_at' => now(),
             ];
 
             if ($generation === null) {
@@ -152,6 +147,30 @@ class SubmitGenerationController
             return $generation->refresh();
         }, attempts: 3);
 
-        return $outcome instanceof Generation ? $this->submit->handle($outcome) : $outcome;
+        if (! $outcome instanceof Generation) {
+            return $outcome;
+        }
+
+        if ($outcome->pixelforge_id === null) {
+            try {
+                SendPixelforgeGeneration::dispatch($outcome->id);
+            } catch (Throwable $exception) {
+                // The scheduler can recover the durable submission if enqueueing fails.
+                report($exception);
+            }
+        }
+
+        return $this->accepted($outcome);
+    }
+
+    private function accepted(Generation $generation): JsonResponse
+    {
+        $result = $this->results->query($generation->user_id)->findOrFail($generation->id);
+
+        return response()->json([
+            'id' => $generation->id,
+            'history_url' => route('history', absolute: false),
+            'generation' => $this->results->present($result),
+        ], 202);
     }
 }
