@@ -177,51 +177,57 @@ onBeforeUnmount(() => {
                 :aria-describedby="description"
                 :side-offset="20"
                 :collision-padding="12"
-                class="tour-popover relative z-50 grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg"
+                prioritize-position
+                sticky="always"
+                class="tour-popover relative z-50 w-80 max-w-[calc(100vw-24px)] rounded-xl border bg-popover text-popover-foreground shadow-lg"
                 @open-auto-focus.prevent="
                     heading?.focus({ preventScroll: true })
                 "
                 @close-auto-focus.prevent="afterClose"
                 @interact-outside.prevent
             >
-                <span
-                    class="grid size-8 place-items-center rounded-full bg-primary/15 text-primary"
+                <div
+                    class="grid max-h-[calc(100dvh-26px)] gap-2 overflow-y-auto rounded-xl p-4"
                 >
-                    <Sparkles class="size-4" aria-hidden="true" />
-                </span>
-                <p class="text-xs text-muted-foreground">
-                    {{ index + 1 }} of {{ steps.length }}
-                </p>
-                <h2
-                    ref="heading"
-                    tabindex="-1"
-                    class="font-semibold outline-none"
-                >
-                    {{ step.title }}
-                </h2>
-                <p :id="description" class="text-sm text-muted-foreground">
-                    {{ step.text }}
-                </p>
-                <div class="flex flex-wrap justify-end gap-2">
-                    <Button variant="ghost" size="sm" @click="open = false"
-                        >Close</Button
+                    <span
+                        class="grid size-8 place-items-center rounded-full bg-primary/15 text-primary"
                     >
-                    <Button
-                        v-if="index > 0"
-                        variant="outline"
-                        size="sm"
-                        @click="moveTo(index - 1)"
-                        >Back</Button
+                        <Sparkles class="size-4" aria-hidden="true" />
+                    </span>
+                    <p class="text-xs text-muted-foreground">
+                        {{ index + 1 }} of {{ steps.length }}
+                    </p>
+                    <h2
+                        ref="heading"
+                        tabindex="-1"
+                        class="font-semibold outline-none"
                     >
-                    <Button
-                        v-if="index < steps.length - 1"
-                        size="sm"
-                        @click="moveTo(index + 1)"
-                        >Next</Button
-                    >
-                    <Button v-else size="sm" @click="open = false">{{
-                        finishLabel
-                    }}</Button>
+                        {{ step.title }}
+                    </h2>
+                    <p :id="description" class="text-sm text-muted-foreground">
+                        {{ step.text }}
+                    </p>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <Button variant="ghost" size="sm" @click="open = false"
+                            >Close</Button
+                        >
+                        <Button
+                            v-if="index > 0"
+                            variant="outline"
+                            size="sm"
+                            @click="moveTo(index - 1)"
+                            >Back</Button
+                        >
+                        <Button
+                            v-if="index < steps.length - 1"
+                            size="sm"
+                            @click="moveTo(index + 1)"
+                            >Next</Button
+                        >
+                        <Button v-else size="sm" @click="open = false">{{
+                            finishLabel
+                        }}</Button>
+                    </div>
                 </div>
             </PopoverContent>
         </PopoverPortal>
