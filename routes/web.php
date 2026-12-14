@@ -1,5 +1,11 @@
 <?php
 
+use App\Http\Controllers\Admin\CreditGrantsController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\FinanceExportController;
+use App\Http\Controllers\Admin\GenerationDetailController;
+use App\Http\Controllers\Admin\GenerationsController as AdminGenerationsController;
+use App\Http\Controllers\Admin\UsersController as AdminUsersController;
 use App\Http\Controllers\CreditTopUpController;
 use App\Http\Controllers\GenerateController;
 use App\Http\Controllers\GenerationHistoryController;
@@ -46,6 +52,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('history', GenerationHistoryController::class)->name('history');
     Route::get('usage', UsageController::class)->name('usage');
     Route::post('usage/top-ups', CreditTopUpController::class)->name('usage.top-ups.store');
+});
+
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'can:access-admin', 'verified'])->group(function () {
+    Route::get('/', AdminDashboardController::class)->name('dashboard');
+    Route::get('generations', AdminGenerationsController::class)->name('generations');
+    Route::get('generations/{generation}', [GenerationDetailController::class, 'show'])->whereNumber('generation')->name('generation-details.show');
+    Route::post('generations/{generation}/refresh-status', [GenerationDetailController::class, 'refresh'])->whereNumber('generation')->name('generation-details.refresh');
+    Route::get('finance/export', FinanceExportController::class)->name('finance.export');
+    Route::get('users', [AdminUsersController::class, 'index'])->name('users.index');
+    Route::get('users/{user}', [AdminUsersController::class, 'show'])->whereNumber('user')->name('users.show');
+    Route::post('users/{user}/admin-access', [AdminUsersController::class, 'grantAdmin'])->whereNumber('user')->name('users.admin-access.grant');
+    Route::post('users/{user}/credit-grants', CreditGrantsController::class)->whereNumber('user')->name('users.credit-grants.store');
 });
 
 require __DIR__.'/settings.php';

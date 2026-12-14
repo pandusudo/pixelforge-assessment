@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Features;
 use Tests\TestCase;
@@ -35,5 +36,18 @@ class RegistrationTest extends TestCase
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('generate', absolute: false));
+    }
+
+    public function test_registration_cannot_grant_admin_access(): void
+    {
+        $this->post(route('register.store'), [
+            'name' => 'Test User',
+            'email' => 'test@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'is_admin' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertFalse(User::query()->where('email', 'test@example.com')->firstOrFail()->is_admin);
     }
 }

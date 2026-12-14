@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\GenerationCredits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +12,6 @@ use Inertia\Inertia;
 
 class CreditTopUpController
 {
-    private const UNITS_PER_CENT = 40_000_000;
-
     public function __invoke(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -22,7 +21,7 @@ class CreditTopUpController
         $userId = $request->user()->id;
 
         $amount = (int) $validated['amount_cents'];
-        $units = $amount * self::UNITS_PER_CENT;
+        $units = $amount * GenerationCredits::UNITS_PER_CENT;
 
         DB::transaction(function () use ($userId, $validated, $units): void {
             User::query()->lockForUpdate()->findOrFail($userId);

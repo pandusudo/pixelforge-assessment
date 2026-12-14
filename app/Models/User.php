@@ -23,6 +23,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property bool $is_admin
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -32,7 +33,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'credit_grant_quarter_nanodollars', 'onboarding_step', 'onboarding_usage_at', 'onboarding_history_at', 'onboarding_skipped_tasks'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'is_admin', 'credit_grant_quarter_nanodollars', 'onboarding_step', 'onboarding_usage_at', 'onboarding_history_at', 'onboarding_skipped_tasks'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -41,6 +42,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected $attributes = [
         'credit_grant_quarter_nanodollars' => 20_000_000_000,
     ];
+
+    public static function setAdminAccess(int $userId, bool $granted): bool
+    {
+        return self::query()->whereKey($userId)->where('is_admin', ! $granted)->update(['is_admin' => $granted]) > 0;
+    }
 
     /** @return HasMany<Generation, $this> */
     public function generations(): HasMany
@@ -57,6 +63,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'is_admin' => 'boolean',
             'password' => 'hashed',
             'onboarding_step' => 'integer',
             'onboarding_usage_at' => 'datetime',

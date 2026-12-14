@@ -67,6 +67,20 @@ class ProfileUpdateTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_updating_a_profile_cannot_grant_admin_access(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patch(route('profile.update'), [
+            'name' => 'Updated Name',
+            'email' => $user->email,
+            'is_admin' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertFalse($user->refresh()->is_admin);
+        $this->get('/admin')->assertForbidden();
+    }
+
     public function test_email_must_be_unique_regardless_of_case()
     {
         User::factory()->create(['email' => 'taken@example.com']);

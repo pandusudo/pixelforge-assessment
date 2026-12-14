@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronUp, ListChecks, Wallet } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -16,10 +16,13 @@ import { useInitials } from '@/composables/useInitials';
 import { formatUsd } from '@/lib/formatUsd';
 import { gettingStarted, usage } from '@/routes';
 
-defineProps<{ mobile?: boolean }>();
+const props = defineProps<{ mobile?: boolean; hideBalance?: boolean }>();
 const emit = defineEmits<{ navigate: [] }>();
 const page = usePage();
 const balance = useCreditBalance();
+const visibleBalance = computed(() =>
+    props.hideBalance ? null : balance.value,
+);
 const { getInitials } = useInitials();
 const { isCurrentUrl } = useCurrentUrl();
 const menuHost = ref<HTMLElement>();
@@ -54,11 +57,16 @@ const menuHost = ref<HTMLElement>();
                 <DropdownMenuTrigger as-child>
                     <button
                         type="button"
-                        class="flex shrink-0 items-center gap-1 rounded-l-xl px-2 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150"
+                        class="flex items-center px-2 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150"
+                        :class="
+                            visibleBalance
+                                ? 'shrink-0 gap-1 rounded-l-xl'
+                                : 'w-full min-w-0 gap-2 rounded-xl'
+                        "
                         :aria-label="`Account menu for ${page.props.auth.user.name}`"
                         data-test="sidebar-menu-button"
                     >
-                        <Avatar class="size-7 rounded-lg">
+                        <Avatar class="size-7 shrink-0 rounded-lg">
                             <AvatarImage
                                 v-if="page.props.auth.user.avatar"
                                 :src="page.props.auth.user.avatar"
@@ -70,8 +78,14 @@ const menuHost = ref<HTMLElement>();
                                 {{ getInitials(page.props.auth.user.name) }}
                             </AvatarFallback>
                         </Avatar>
+                        <span
+                            v-if="!visibleBalance"
+                            class="min-w-0 flex-1 truncate text-left text-sm font-medium"
+                        >
+                            Account
+                        </span>
                         <ChevronUp
-                            class="size-3 text-muted-foreground"
+                            class="size-3 shrink-0 text-muted-foreground"
                             aria-hidden="true"
                         />
                     </button>
@@ -89,9 +103,9 @@ const menuHost = ref<HTMLElement>();
                 </DropdownMenuContent>
             </DropdownMenu>
             <Link
-                v-if="balance"
+                v-if="visibleBalance"
                 :href="usage()"
-                :aria-label="`Credit balance: ${formatUsd(balance.available)}. View Usage.`"
+                :aria-label="`Credit balance: ${formatUsd(visibleBalance.available)}. View Usage.`"
                 class="flex min-w-0 flex-1 items-center gap-1.5 rounded-r-xl px-2 py-1.5 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-150"
                 @click="emit('navigate')"
             >
@@ -105,7 +119,7 @@ const menuHost = ref<HTMLElement>();
                     >
                     <span
                         class="block text-sm font-semibold wrap-anywhere text-primary tabular-nums"
-                        >{{ formatUsd(balance.available) }}</span
+                        >{{ formatUsd(visibleBalance.available) }}</span
                     >
                 </span>
             </Link>

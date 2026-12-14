@@ -5,7 +5,6 @@ namespace App\Actions\Pixelforge;
 use App\Models\Generation;
 use App\Models\User;
 use App\Services\PixelforgeGenerationCost;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -43,26 +42,31 @@ class SyncGeneration
             'updated_at' => now(),
         ] + ($costs ?? []);
 
-        $inserted = DB::table('pixelforge_generation_states')->insertOrIgnore($state);
+        $states = DB::table('pixelforge_generation_states');
+        $inserted = $states->insertOrIgnore($state);
         $earlierStatuses = match ($snapshot->status) {
             'processing' => ['queued'],
             'succeeded', 'failed' => ['queued', 'processing'],
             default => [],
         };
 
-        if ($inserted === 0 && $earlierStatuses !== []) {
-            DB::table('pixelforge_generation_states')
-                ->where('id', $snapshot->id)
-                ->where(function (Builder $query) use ($earlierStatuses, $snapshot, $costs): void {
-                    $query->whereIn('status', $earlierStatuses);
+        if ($inserted !== 0 || $earlierStatuses === []) {
+            return;
+        }
 
-                    if ($costs !== null) {
-                        $query->orWhere(fn (Builder $missingCosts) => $missingCosts
-                            ->where('status', $snapshot->status)
-                            ->whereNull('actual_cost_quarter_nanodollars'));
-                    }
-                })
-                ->update($state);
+        $storedQuery = $states->where('id', $snapshot->id);
+        $stored = (clone $storedQuery)->lockForUpdate()->firstOrFail();
+        if (in_array($stored->status, $earlierStatuses, true)) {
+            $storedQuery->update($state);
+
+            return;
+        }
+
+        if ($stored->status === $snapshot->status && $costs !== null) {
+            $missingCosts = array_intersect_key($costs, array_filter((array) $stored, fn ($value) => $value === null));
+            if ($missingCosts !== []) {
+                $storedQuery->update($missingCosts + ['snapshot' => $state['snapshot'], 'updated_at' => $state['updated_at']]);
+            }
         }
     }
 }

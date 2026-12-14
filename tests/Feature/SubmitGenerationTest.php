@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Fixtures\PixelforgePricing;
@@ -269,6 +270,23 @@ class SubmitGenerationTest extends TestCase
             ->assertConflict()->assertJsonMissingPath('id');
         $this->assertDatabaseCount('generations', 1);
         Http::assertSentCount(3);
+    }
+
+    public function test_an_admin_credit_grant_can_fund_a_generation_reservation(): void
+    {
+        $recipient = User::factory()->create(['credit_grant_quarter_nanodollars' => 0]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->fakeSubmit(Http::response($this->snapshot(), 202));
+
+        $this->actingAs($recipient)->postJson('/generate', $this->submission())
+            ->assertUnprocessable()->assertJsonPath('code', 'insufficient_credit');
+        $this->actingAs($admin)->post(route('admin.users.credit-grants.store', $recipient), [
+            'request_id' => (string) Str::uuid(), 'amount_cents' => 3, 'reason' => 'Test generation compensation',
+        ])->assertStatus(303);
+        $this->actingAs($recipient)->postJson('/generate', $this->submission())->assertAccepted();
+        $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
+            ->where('creditBalance.available', '0.008169')->where('creditBalance.reserved', '0.021831'));
+        $this->assertDatabaseCount('generations', 1);
     }
 
     public function test_only_one_submission_can_use_the_remaining_credit(): void
