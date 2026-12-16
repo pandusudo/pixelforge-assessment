@@ -16,14 +16,24 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { generate } from '@/routes';
-import { isGenerationActive, type GenerationResult } from '@/types/generation';
+import {
+    needsGenerationRefresh,
+    type GenerationResult,
+} from '@/types/generation';
 
 const props = defineProps<{
     recordOnboardingVisit: boolean;
     generations: GenerationResult[];
 }>();
 
-const statuses = ['Sending', 'Review', 'Queued', 'Processing', 'Succeeded', 'Failed'] as const;
+const statuses = [
+    'Sending',
+    'Review',
+    'Queued',
+    'Processing',
+    'Succeeded',
+    'Failed',
+] as const;
 const statusFilter = ref('All statuses');
 
 const visibleGenerations = computed(() => {
@@ -38,12 +48,18 @@ const visibleGenerations = computed(() => {
     );
 });
 
-const hasActiveGenerations = computed(() =>
-    props.generations.some(isGenerationActive),
+const hasPendingUpdates = computed(() =>
+    props.generations.some(needsGenerationRefresh),
 );
 const visibility = useDocumentVisibility();
+const refreshFailed = ref(false);
 let mounted = false;
 let reloading = false;
+
+function reportRefreshFailure() {
+    refreshFailed.value = true;
+    return false as const;
+}
 
 const reloadOptions = {
     only: ['generations', 'creditBalance'],
@@ -53,8 +69,11 @@ const reloadOptions = {
     onFinish: () => {
         reloading = false;
     },
-    onHttpException: () => false as const,
-    onNetworkError: () => false as const,
+    onSuccess: () => {
+        refreshFailed.value = false;
+    },
+    onHttpException: reportRefreshFailure,
+    onNetworkError: reportRefreshFailure,
 };
 const poll = usePoll(3000, reloadOptions, {
     autoStart: false,
@@ -65,7 +84,7 @@ const poll = usePoll(3000, reloadOptions, {
 onMounted(() => {
     mounted = true;
     watch(
-        hasActiveGenerations,
+        hasPendingUpdates,
         (active) => {
             if (active) {
                 poll.start();
@@ -77,7 +96,7 @@ onMounted(() => {
     );
 
     watch(visibility, (tab) => {
-        if (tab !== 'visible' || !hasActiveGenerations.value || reloading) {
+        if (tab !== 'visible' || !hasPendingUpdates.value || reloading) {
             return;
         }
 
@@ -86,7 +105,7 @@ onMounted(() => {
             ...reloadOptions,
             onFinish: () => {
                 reloadOptions.onFinish();
-                if (mounted && hasActiveGenerations.value) {
+                if (mounted && hasPendingUpdates.value) {
                     poll.start();
                 }
             },
@@ -204,6 +223,14 @@ const historyGuideSteps = computed(() => {
                 </SelectContent>
             </Select>
         </div>
+
+        <p
+            v-if="refreshFailed"
+            class="text-sm text-muted-foreground"
+            role="status"
+        >
+            Could not refresh generations. Retrying shortly.
+        </p>
 
         <div
             v-if="visibleGenerations.length === 0"

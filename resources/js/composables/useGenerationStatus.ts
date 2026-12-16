@@ -8,7 +8,10 @@ import {
     watch,
     type Ref,
 } from 'vue';
-import { isGenerationActive, type GenerationResult } from '@/types/generation';
+import {
+    needsGenerationRefresh,
+    type GenerationResult,
+} from '@/types/generation';
 
 export function useGenerationStatus(
     serverGenerations: () => GenerationResult[],
@@ -27,8 +30,8 @@ export function useGenerationStatus(
 
         return [...byId.values()].sort((a, b) => b.id - a.id);
     });
-    const hasActive = computed(() =>
-        generations.value.some(isGenerationActive),
+    const hasPendingUpdates = computed(() =>
+        generations.value.some(needsGenerationRefresh),
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancel: (() => void) | undefined;
@@ -41,7 +44,7 @@ export function useGenerationStatus(
             mounted &&
             !paused &&
             visibility.value === 'visible' &&
-            (hasActive.value || statusError.value)
+            (hasPendingUpdates.value || statusError.value)
         ) {
             timer = setTimeout(refresh, 3000);
         }
@@ -101,7 +104,7 @@ export function useGenerationStatus(
             if (
                 tab === 'visible' &&
                 !paused &&
-                (hasActive.value || statusError.value)
+                (hasPendingUpdates.value || statusError.value)
             ) {
                 refresh();
             } else {

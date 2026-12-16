@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\GenerationResults;
 use App\Services\GettingStarted;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,5 +43,37 @@ class GettingStartedController
         }
 
         return to_route('getting-started');
+    }
+
+    public function updateStep(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['step' => ['present', 'nullable', 'integer', 'in:1,2,3']]);
+        $step = $validated['step'];
+        $user = $request->user();
+        $pending = User::query()->whereKey($user->id)->whereNotNull('onboarding_step');
+
+        if ($step !== null) {
+            $pending->where('onboarding_step', (int) $step - 1);
+        }
+
+        $pending->update(['onboarding_step' => $step]);
+
+        return response()->json(['step' => $user->refresh()->onboarding_step]);
+    }
+
+    public function recordVisit(Request $request, GettingStarted $gettingStarted, string $task): JsonResponse
+    {
+        $user = $request->user();
+        $column = $task === 'usage' ? 'onboarding_usage_at' : 'onboarding_history_at';
+
+        $tasks = $gettingStarted->tasks($user);
+        $recorded = false;
+        if (($tasks[$task] ?? null) === 'pending' && ($task === 'usage' || $tasks['generation'] !== 'pending')) {
+            $recorded = User::query()->whereKey($user->id)->whereNotNull('onboarding_step')
+                ->whereRaw('(onboarding_skipped_tasks & ?) = 0', [GettingStarted::TASKS[$task]])
+                ->whereNull($column)->update([$column => now()]) === 1;
+        }
+
+        return response()->json(['recorded' => $recorded, 'completed' => $user->refresh()->getAttribute($column) !== null, 'gettingStartedOpen' => $gettingStarted->tasks($user) !== null]);
     }
 }

@@ -92,4 +92,31 @@ class ReconcilePixelforgeGenerationsTest extends TestCase
         ]);
         $this->assertDatabaseMissing('pixelforge_generation_states', ['id' => 'wrong']);
     }
+
+    public function test_scheduler_recovers_missing_costs_for_a_succeeded_generation(): void
+    {
+        $this->freezeTime();
+        $owner = User::factory()->create();
+        $generation = $owner->generations()->create([
+            'prompt' => 'Cup', 'pixelforge_id' => 'gen_cup', 'credit_reservation_quarter_nanodollars' => 2000000000,
+        ]);
+        $snapshot = ['id' => 'gen_cup', 'object' => 'generation', 'status' => 'succeeded'];
+        app(RecordWebhook::class)->handle('evt_success', 'generation.succeeded', '{}', (object) $snapshot);
+        Http::preventStrayRequests();
+        Http::fake(['*/gen_cup' => Http::response($snapshot + PixelforgePricing::billedUsage())]);
+
+        $this->actingAs($owner)->getJson(route('generations.show', $generation))
+            ->assertJsonPath('status', 'Succeeded')->assertJsonPath('actualCost', null);
+        $this->assertSame(2000000000, app(GenerationCredits::class)->amounts($owner)['reserved']);
+
+        $this->travel(1)->minute();
+        $this->artisan('pixelforge:reconcile')->assertSuccessful();
+        $this->getJson(route('generations.show', $generation))
+            ->assertJsonPath('status', 'Succeeded')->assertJsonPath('actualCost', '0.46734375');
+        $this->assertSame(['available' => 18130625000, 'reserved' => 0], app(GenerationCredits::class)->amounts($owner));
+
+        $this->travel(1)->minute();
+        $this->artisan('pixelforge:reconcile')->assertSuccessful();
+        Http::assertSentCount(1);
+    }
 }

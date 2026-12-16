@@ -92,7 +92,7 @@ class PixelforgePricing
 
     /**
      * @param  array<string, mixed>  $pricing
-     * @return array{minimum: int, maximum: int} USD millionths, rounded to the displayed precision
+     * @return array{minimum: int, maximum: int} USD millionths, rounded outward
      */
     public function estimate(array $pricing, string $prompt, string $size, string $quality, int $referenceCount): array
     {
@@ -111,14 +111,9 @@ class PixelforgePricing
         $maximum = $fixed + $maximumText * $rates['input_text_tokens'] + $reasoning['max'] * $rates['reasoning_tokens'];
 
         return [
-            'minimum' => $this->markedUpMicrodollars($minimum),
-            'maximum' => $this->markedUpMicrodollars($maximum),
+            'minimum' => intdiv($minimum * 5, 4000),
+            'maximum' => intdiv($maximum * 5 + 3999, 4000),
         ];
-    }
-
-    private function markedUpMicrodollars(int $nanodollars): int
-    {
-        return intdiv($nanodollars * 5 + 2000, 4000);
     }
 
     private function cacheKey(): string

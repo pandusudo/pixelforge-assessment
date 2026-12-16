@@ -42,7 +42,9 @@ class GenerationImages
             return null;
         }
 
-        return Cache::lock("generation-image:{$generation->id}", 30)->block(10, function () use ($generation, $disk, $path, $url) {
+        return Cache::lock("generation-image:{$generation->id}", 30)->block(10, function () use ($generation, $path, $url) {
+            $disk = Storage::disk('local');
+
             if ($disk->exists($path)) {
                 $this->markArchived($generation);
 
@@ -126,7 +128,7 @@ class GenerationImages
 
         return is_array($image) && is_array($provider)
             && in_array($image['scheme'] ?? null, ['https', 'http'], true)
-            && ($image['scheme'] ?? null) === ($provider['scheme'] ?? null)
+            && $image['scheme'] === ($provider['scheme'] ?? null)
             && strtolower($image['host'] ?? '') === strtolower($provider['host'] ?? '')
             && ($image['port'] ?? null) === ($provider['port'] ?? null)
             && ! isset($image['user']) && ! isset($image['pass'])
@@ -157,7 +159,8 @@ class GenerationImages
             }
 
             $metadata = stream_get_meta_data($temporary);
-            $image = @getimagesize($metadata['uri']);
+            $uri = $metadata['uri'] ?? null;
+            $image = is_string($uri) ? @getimagesize($uri) : false;
             if (($image[2] ?? null) !== IMAGETYPE_PNG) {
                 throw new RuntimeException('Expected a PNG image.');
             }

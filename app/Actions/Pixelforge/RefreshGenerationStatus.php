@@ -33,7 +33,7 @@ class RefreshGenerationStatus
         return Cache::lock(self::LOCK, 120)->get(function () use ($generationId): GenerationStatusCheck {
             $generation = $this->generations()->where('g.id', $generationId)->first([
                 'g.id', 'g.pixelforge_id', 'g.status_check_failures', 'g.next_status_check_at',
-                'g.credit_reservation_quarter_nanodollars', 's.status', 's.provider_cost_nanodollars', 's.actual_cost_quarter_nanodollars',
+                's.status', 's.provider_cost_nanodollars', 's.actual_cost_quarter_nanodollars',
             ]);
 
             if ($generation === null) {
@@ -41,7 +41,7 @@ class RefreshGenerationStatus
             }
 
             $missingCost = $generation->provider_cost_nanodollars === null
-                || ($generation->credit_reservation_quarter_nanodollars !== null && $generation->actual_cost_quarter_nanodollars === null);
+                || $generation->actual_cost_quarter_nanodollars === null;
             if (! self::canCheck($generation->pixelforge_id, $generation->status, $missingCost)) {
                 return GenerationStatusCheck::Ineligible;
             }
@@ -66,7 +66,13 @@ class RefreshGenerationStatus
             }
 
             $due = $this->generations()
-                ->where(fn (Builder $query) => $query->whereNull('s.id')->orWhereIn('s.status', self::ACTIVE_STATUSES))
+                ->where(fn (Builder $query) => $query
+                    ->whereNull('s.id')
+                    ->orWhereIn('s.status', self::ACTIVE_STATUSES)
+                    ->orWhere(fn (Builder $query) => $query->where('s.status', 'succeeded')
+                        ->where(fn (Builder $query) => $query
+                            ->whereNull('s.provider_cost_nanodollars')
+                            ->orWhereNull('s.actual_cost_quarter_nanodollars'))))
                 ->whereRaw('COALESCE(s.updated_at, g.created_at) <= ?', [now()->subMinute()])
                 ->where(fn (Builder $query) => $query->whereNull('g.next_status_check_at')->orWhere('g.next_status_check_at', '<=', now()))
                 ->orderByRaw('COALESCE(g.next_status_check_at, g.created_at)')

@@ -54,25 +54,21 @@ export function estimateGenerationCost(
         tokens.output[quality][size] * rates.output_tokens +
         referenceCount * tokens.per_reference_image * rates.input_image_tokens;
     const reasoning = tokens.reasoning[quality];
+    const minimum =
+        fixed +
+        minimumText * rates.input_text_tokens +
+        reasoning.min * rates.reasoning_tokens;
+    const maximum =
+        fixed +
+        maximumText * rates.input_text_tokens +
+        reasoning.max * rates.reasoning_tokens;
 
     return {
-        minimum: markedUpMicrodollars(
-            fixed +
-                minimumText * rates.input_text_tokens +
-                reasoning.min * rates.reasoning_tokens,
-        ),
-        maximum: markedUpMicrodollars(
-            fixed +
-                maximumText * rates.input_text_tokens +
-                reasoning.max * rates.reasoning_tokens,
-        ),
+        minimum: Math.floor((minimum * 5) / 4000),
+        maximum: Math.ceil((maximum * 5) / 4000),
     };
 }
 
 export function formatEstimate({ minimum, maximum }: Estimate) {
     return `${formatUsdRange(minimum / 1_000_000, maximum / 1_000_000)} USD`;
-}
-
-function markedUpMicrodollars(nanodollars: number) {
-    return Math.floor((nanodollars * 5 + 2000) / 4000);
 }

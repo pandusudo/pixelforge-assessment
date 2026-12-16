@@ -2,7 +2,13 @@ export type GenerationResult = {
     id: number;
     prompt: string;
     date: string;
-    status: 'Sending' | 'Review' | 'Queued' | 'Processing' | 'Succeeded' | 'Failed';
+    status:
+        | 'Sending'
+        | 'Review'
+        | 'Queued'
+        | 'Processing'
+        | 'Succeeded'
+        | 'Failed';
     delayed: boolean;
     imageUrl: string | null;
     errorMessage: string | null;
@@ -15,5 +21,12 @@ export function isGenerationActive(generation: GenerationResult | null) {
         generation?.status === 'Sending' ||
         generation?.status === 'Queued' ||
         generation?.status === 'Processing'
+    );
+}
+
+export function needsGenerationRefresh(generation: GenerationResult) {
+    return (
+        isGenerationActive(generation) ||
+        (generation.status === 'Succeeded' && generation.actualCost === null)
     );
 }

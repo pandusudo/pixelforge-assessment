@@ -7,6 +7,7 @@ use App\Models\Generation;
 use App\Models\User;
 use App\Services\GenerationCredits;
 use App\Services\GenerationResults;
+use App\Services\GettingStarted;
 use App\Services\PixelforgePricing;
 use App\Services\PromptModeration;
 use Illuminate\Http\JsonResponse;
@@ -16,9 +17,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 use Throwable;
 
-class SubmitGenerationController
+class GenerationController
 {
     public function __construct(
         private PromptModeration $moderation,
@@ -27,7 +30,66 @@ class SubmitGenerationController
         private GenerationCredits $credits,
     ) {}
 
-    public function __invoke(Request $request): JsonResponse
+    // Render the signed-in user's generation history.
+    public function index(Request $request): Response
+    {
+        $results = $this->results;
+
+        return Inertia::render('History', [
+            'recordOnboardingVisit' => $request->user()->onboarding_step !== null
+                && $request->user()->onboarding_history_at === null,
+            'generations' => fn () => $results->query($request->user()->id)
+                ->latest('generations.id')->get()->map($results->present(...)),
+        ]);
+    }
+
+    // Render the generation form with pricing and recent results.
+    public function create(Request $request): Response
+    {
+        $results = $this->results;
+
+        return Inertia::render('Generate', [
+            'showGenerationGuide' => fn () => $request->query('guide') === 'first-generation'
+                && (app(GettingStarted::class)->tasks($request->user())['generation'] ?? null) === 'pending',
+            'onboardingStep' => $request->user()->onboarding_step,
+            'onboardingCredit' => fn () => $request->user()->onboarding_step === 0
+                ? $results->actualCostUsd((int) $request->user()->getAttribute('credit_grant_quarter_nanodollars'))
+                : null,
+            'onboardingChecklist' => function () use ($request, $results): ?array {
+                $user = $request->user();
+
+                return $user->onboarding_step === null ? null : [
+                    'generation' => $results->hasSucceeded($user->id),
+                    'usage' => $user->onboarding_usage_at !== null,
+                    'history' => $user->onboarding_history_at !== null,
+                ];
+            },
+            'pricing' => fn () => $this->pricing->cached(),
+            'generations' => function () use ($request, $results) {
+                $query = $results->query($request->user()->id);
+                $terminalStatuses = ['succeeded', 'failed'];
+                // The current generation occupies one slot while the workspace shows three others.
+                $recent = (clone $query)->select('generations.id')->latest('generations.id')->limit(4);
+                $currentId = filter_var($request->header('X-Current-Generation'), FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1],
+                ]);
+
+                return $query->where(function ($visible) use ($terminalStatuses, $recent, $currentId) {
+                    $visible->whereNull('states.status')
+                        ->orWhereNotIn('states.status', $terminalStatuses)
+                        ->orWhereIn('generations.id', $recent);
+
+                    if ($currentId !== false) {
+                        $visible->orWhere('generations.id', $currentId);
+                    }
+                })
+                    ->latest('generations.id')->get()->map($results->present(...));
+            },
+        ]);
+    }
+
+    // Validate the submit payload and acquire a lock for its submission ID.
+    public function store(Request $request): JsonResponse
     {
         $prompt = $request->input('prompt');
         $validated = Validator::make(
@@ -53,7 +115,7 @@ class SubmitGenerationController
             'reference_images' => $validated['reference_images'] ?? [],
         ];
 
-        return Cache::lock('pixelforge:submit:'.$submissionId, 30)->get(fn () => $this->submitRequest(
+        return Cache::lock('pixelforge:submit:'.$submissionId, 30)->get(fn () => $this->checkSubmissionBeforeQueueing(
             $request->user(),
             $submissionId,
             $payload,
@@ -61,11 +123,21 @@ class SubmitGenerationController
         )) ?: response()->json(['message' => 'This submission is still in progress. Try again shortly.'], 429, ['Retry-After' => '2']);
     }
 
+    // Return the status and result of a generation owned by the user.
+    public function show(Request $request, int $generation): JsonResponse
+    {
+        $result = $this->results->query($request->user()->id)->findOrFail($generation);
+
+        return response()->json($this->results->present($result), headers: ['Cache-Control' => 'private, no-store']);
+    }
+
     /**
+     * Reuse an existing submission or check pricing and moderation before queueing it.
+     *
      * @param  array{prompt: string, size: string, quality: string, reference_images: list<string>}  $payload
      * @param  array{minimum: int|string, maximum: int|string}|null  $shown
      */
-    private function submitRequest(User $user, string $submissionId, array $payload, ?array $shown): JsonResponse
+    private function checkSubmissionBeforeQueueing(User $user, string $submissionId, array $payload, ?array $shown): JsonResponse
     {
         $generation = Generation::query()->where('submission_id', $submissionId)->first();
         if ($generation !== null) {
@@ -74,7 +146,7 @@ class SubmitGenerationController
             }
 
             if ($generation->pixelforge_id !== null || $generation->submission_status !== null) {
-                return $this->accepted($generation);
+                return $this->acceptedSubmissionResponse($generation);
             }
         }
 
@@ -98,7 +170,7 @@ class SubmitGenerationController
         $moderation = $this->moderation->allows($payload['prompt']);
 
         return match ($moderation) {
-            true => $this->storeAndSubmit($user, $generation, $submissionId, $payload, $estimate),
+            true => $this->reserveCreditsAndQueueGeneration($user, $generation, $submissionId, $payload, $estimate),
             false => throw ValidationException::withMessages([
                 'prompt' => 'This prompt violates the content policy. Edit it and try again.',
             ]),
@@ -107,10 +179,12 @@ class SubmitGenerationController
     }
 
     /**
+     * Reserve credits and save the generation in a transaction, then dispatch the job.
+     *
      * @param  array{prompt: string, size: string, quality: string, reference_images: list<string>}  $payload
      * @param  array{minimum: int, maximum: int}  $estimate
      */
-    private function storeAndSubmit(User $user, ?Generation $generation, string $submissionId, array $payload, array $estimate): JsonResponse
+    private function reserveCreditsAndQueueGeneration(User $user, ?Generation $generation, string $submissionId, array $payload, array $estimate): JsonResponse
     {
         $reservation = $estimate['maximum'] * 4000;
         $outcome = DB::transaction(function () use ($user, $generation, $submissionId, $payload, $estimate, $reservation) {
@@ -160,10 +234,10 @@ class SubmitGenerationController
             }
         }
 
-        return $this->accepted($outcome);
+        return $this->acceptedSubmissionResponse($outcome);
     }
 
-    private function accepted(Generation $generation): JsonResponse
+    private function acceptedSubmissionResponse(Generation $generation): JsonResponse
     {
         $result = $this->results->query($generation->user_id)->findOrFail($generation->id);
 

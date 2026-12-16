@@ -67,7 +67,7 @@ class SubmitGenerationTest extends TestCase
 
         $response = $this->postJson('/generate', $this->submission([
             'prompt' => '  Kucing hitam  ',
-            'estimate' => ['minimum' => 14013, 'maximum' => 21838],
+            'estimate' => ['minimum' => 14012, 'maximum' => 21838],
         ]))
             ->assertStatus($status);
 
@@ -151,12 +151,12 @@ class SubmitGenerationTest extends TestCase
         $first = $this->postJson('/generate', $this->submission())
             ->assertConflict()
             ->assertJsonPath('pricing.rates.output_tokens', 50000)
-            ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25331]);
+            ->assertJsonPath('estimate', ['minimum' => 17506, 'maximum' => 25332]);
         Http::assertSentCount(1);
 
         $second = $this->postJson('/generate', $this->submission(['estimate' => $first->json('estimate')]))
             ->assertConflict()
-            ->assertJsonPath('estimate', ['minimum' => 21006, 'maximum' => 28831]);
+            ->assertJsonPath('estimate', ['minimum' => 21006, 'maximum' => 28832]);
         Http::assertSentCount(2);
 
         $this->postJson('/generate', $this->submission(['estimate' => $second->json('estimate')]))
@@ -201,7 +201,7 @@ class SubmitGenerationTest extends TestCase
         for ($attempt = 0; $attempt < 20; $attempt++) {
             $this->postJson('/generate', $this->submission(['estimate' => null]))
                 ->assertConflict()
-                ->assertJsonPath('estimate', ['minimum' => 14006, 'maximum' => 21831]);
+                ->assertJsonPath('estimate', ['minimum' => 14006, 'maximum' => 21832]);
         }
 
         $this->postJson('/generate', $this->submission())->assertTooManyRequests();
@@ -227,14 +227,14 @@ class SubmitGenerationTest extends TestCase
         $reference = 'https://example.com/guide.png';
         $submission = $this->submission([
             'reference_images' => [$reference],
-            'estimate' => ['minimum' => 23569, 'maximum' => 31394],
+            'estimate' => ['minimum' => 23568, 'maximum' => 31394],
         ]);
         $this->fakeSubmit(Http::response($this->snapshot(), 202));
 
         $accepted = $this->postJson('/generate', $submission)->assertAccepted()
             ->assertJsonPath('history_url', '/history')
             ->assertJsonPath('generation.status', 'Queued')
-            ->assertJsonPath('generation.estimate.minimum', '0.023569')
+            ->assertJsonPath('generation.estimate.minimum', '0.023568')
             ->assertJsonPath('generation.actualCost', null);
         $id = $accepted->json('id');
         $this->assertDatabaseHas('generations', [
@@ -242,7 +242,7 @@ class SubmitGenerationTest extends TestCase
             'user_id' => auth()->id(),
             'submission_id' => self::SUBMISSION_ID,
             'pixelforge_id' => 'gen_example',
-            'estimate_minimum_microdollars' => 23569,
+            'estimate_minimum_microdollars' => 23568,
             'estimate_maximum_microdollars' => 31394,
         ]);
         $this->assertDatabaseHas('pixelforge_generation_states', [
@@ -285,13 +285,13 @@ class SubmitGenerationTest extends TestCase
         ])->assertStatus(303);
         $this->actingAs($recipient)->postJson('/generate', $this->submission())->assertAccepted();
         $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page
-            ->where('creditBalance.available', '0.008169')->where('creditBalance.reserved', '0.021831'));
+            ->where('creditBalance.available', '0.008168')->where('creditBalance.reserved', '0.021832'));
         $this->assertDatabaseCount('generations', 1);
     }
 
     public function test_only_one_submission_can_use_the_remaining_credit(): void
     {
-        DB::table('users')->update(['credit_grant_quarter_nanodollars' => 21831 * 4000]);
+        DB::table('users')->update(['credit_grant_quarter_nanodollars' => 21832 * 4000]);
 
         $this->fakeSubmit(function () {
             $this->postJson('/generate', $this->submission([
@@ -299,13 +299,25 @@ class SubmitGenerationTest extends TestCase
             ]))->assertUnprocessable()
                 ->assertJsonPath('code', 'insufficient_credit')
                 ->assertJsonPath('creditBalance.available', '0.00')
-                ->assertJsonPath('creditBalance.reserved', '0.021831');
+                ->assertJsonPath('creditBalance.reserved', '0.021832');
 
             return Http::response($this->snapshot(), 202);
         });
 
         $this->postJson('/generate', $this->submission())->assertAccepted();
         $this->assertDatabaseCount('generations', 1);
+    }
+
+    public function test_credit_reservation_covers_the_unrounded_upper_estimate(): void
+    {
+        DB::table('users')->update(['credit_grant_quarter_nanodollars' => 21831 * 4000]);
+        $this->fakeSubmit(Http::response($this->snapshot(), 202));
+
+        $this->postJson('/generate', $this->submission())->assertUnprocessable()
+            ->assertJsonPath('code', 'insufficient_credit');
+
+        $this->assertDatabaseCount('generations', 0);
+        Http::assertNotSent(fn (Request $request) => $request->url() === self::GENERATIONS_URL);
     }
 
     public function test_failed_generation_releases_all_reserved_credit(): void
@@ -354,7 +366,7 @@ class SubmitGenerationTest extends TestCase
         $this->assertDatabaseHas('generations', [
             'submission_id' => self::SUBMISSION_ID,
             'pixelforge_id' => null,
-            'credit_reservation_quarter_nanodollars' => 21831 * 4000,
+            'credit_reservation_quarter_nanodollars' => 21832 * 4000,
         ]);
         $this->travel(5)->seconds();
         $this->artisan('pixelforge:dispatch-submissions')->assertSuccessful();
@@ -401,7 +413,7 @@ class SubmitGenerationTest extends TestCase
         }, Http::response(PixelforgePricing::payload('50.00')));
 
         $this->postJson('/generate', $this->submission([
-            'estimate' => ['minimum' => 17506, 'maximum' => 25331],
+            'estimate' => ['minimum' => 17506, 'maximum' => 25332],
         ]))->assertAccepted()
             ->assertJsonPath('generation.status', 'Succeeded')
             ->assertJsonPath('generation.imageUrl', $result['image_url'])
@@ -440,7 +452,7 @@ class SubmitGenerationTest extends TestCase
             'pixelforge_id' => null,
             'submission_error' => $code,
             'retry_at' => $retry ? now()->addSeconds(9)->toDateTimeString() : null,
-            'credit_reservation_quarter_nanodollars' => $retry ? 21831 * 4000 : null,
+            'credit_reservation_quarter_nanodollars' => $retry ? 21832 * 4000 : null,
         ]);
         $this->assertDatabaseCount('pixelforge_generation_states', 0);
         Http::assertSentCount(3);
@@ -464,7 +476,7 @@ class SubmitGenerationTest extends TestCase
         }
         $this->assertSame(5, $calls);
         $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Review');
-        $this->assertDatabaseHas('generations', ['credit_reservation_quarter_nanodollars' => 21831 * 4000]);
+        $this->assertDatabaseHas('generations', ['credit_reservation_quarter_nanodollars' => 21832 * 4000]);
 
         $this->artisan('pixelforge:retry-submission', ['submission_id' => self::SUBMISSION_ID])->assertSuccessful();
         $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Queued');
@@ -479,7 +491,7 @@ class SubmitGenerationTest extends TestCase
             'size' => '1024x1024',
             'quality' => 'low',
             'reference_images' => [],
-            'estimate' => ['minimum' => 14006, 'maximum' => 21831],
+            'estimate' => ['minimum' => 14006, 'maximum' => 21832],
         ], $overrides);
     }
 

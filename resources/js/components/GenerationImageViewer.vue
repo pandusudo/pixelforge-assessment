@@ -190,7 +190,7 @@ function keyboard(event: KeyboardEvent) {
             <button
                 type="button"
                 aria-label="Preview image"
-                class="absolute inset-0 size-full cursor-zoom-in hover:[&>img]:brightness-75 motion-safe:[&>img]:transition-[filter] motion-safe:[&>img]:duration-150 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+                class="absolute inset-0 size-full cursor-zoom-in focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring hover:[&>img]:brightness-75 motion-safe:[&>img]:transition-[filter] motion-safe:[&>img]:duration-150"
             >
                 <slot />
             </button>

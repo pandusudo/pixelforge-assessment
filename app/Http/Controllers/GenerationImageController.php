@@ -18,7 +18,7 @@ class GenerationImageController
     {
         $result = $this->results->query($request->user()->id)->findOrFail($generation);
         $path = $this->images->path($result);
-        abort_unless($result->status === 'succeeded' && Storage::disk('local')->exists($path), 404);
+        abort_unless($result->getAttribute('status') === 'succeeded' && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path, $this->filename($generation), $this->headers());
     }
@@ -26,7 +26,7 @@ class GenerationImageController
     public function download(Request $request, int $generation): StreamedResponse
     {
         $result = $this->results->query($request->user()->id)->findOrFail($generation);
-        abort_unless($result->status === 'succeeded', 404);
+        abort_unless($result->getAttribute('status') === 'succeeded', 404);
 
         try {
             $path = $this->images->archive($result);

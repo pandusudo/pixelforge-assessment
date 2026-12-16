@@ -18,15 +18,18 @@ class SyncGeneration
     // The caller wraps this in the same transaction as its local submission or event write.
     public function handle(stdClass $snapshot, ?string $submissionId): void
     {
+        // Find the owner by provider ID or by a valid local submission UUID.
         $hasSubmissionId = $submissionId !== null && Str::isUuid($submissionId);
         $ownerId = Generation::query()->where('pixelforge_id', $snapshot->id)
             ->when($hasSubmissionId, fn ($query) => $query->orWhere('submission_id', $submissionId))
             ->value('user_id');
 
+        // Use the same user lock as credit reservation before recording a cost update.
         if ($ownerId !== null) {
             User::query()->lockForUpdate()->find($ownerId);
         }
 
+        // Link the provider ID once and clear the pending submission and retry fields.
         if ($hasSubmissionId) {
             Generation::query()
                 ->where('submission_id', $submissionId)
@@ -34,6 +37,7 @@ class SyncGeneration
                 ->update(['pixelforge_id' => $snapshot->id, 'retry_at' => null, 'submission_status' => null, 'submission_error' => null]);
         }
 
+        // Calculate final costs when possible and retain the full provider snapshot.
         $costs = $this->calculator->calculate($snapshot->status, $snapshot);
         $state = [
             'id' => $snapshot->id,
@@ -42,18 +46,23 @@ class SyncGeneration
             'updated_at' => now(),
         ] + ($costs ?? []);
 
+        // Insert the first snapshot without overwriting an existing provider state.
         $states = DB::table('pixelforge_generation_states');
         $inserted = $states->insertOrIgnore($state);
+
+        // List the stored statuses that this incoming status may advance.
         $earlierStatuses = match ($snapshot->status) {
             'processing' => ['queued'],
             'succeeded', 'failed' => ['queued', 'processing'],
             default => [],
         };
 
+        // The first snapshot is already saved, and queued cannot advance an existing state.
         if ($inserted !== 0 || $earlierStatuses === []) {
             return;
         }
 
+        // Lock the state so the transition uses the latest stored status.
         $storedQuery = $states->where('id', $snapshot->id);
         $stored = (clone $storedQuery)->lockForUpdate()->firstOrFail();
         if (in_array($stored->status, $earlierStatuses, true)) {
@@ -62,6 +71,7 @@ class SyncGeneration
             return;
         }
 
+        // A matching terminal status can fill missing costs while preserving recorded amounts.
         if ($stored->status === $snapshot->status && $costs !== null) {
             $missingCosts = array_intersect_key($costs, array_filter((array) $stored, fn ($value) => $value === null));
             if ($missingCosts !== []) {
