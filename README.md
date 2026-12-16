@@ -2,6 +2,8 @@
 
 Reimagine is a Laravel 13, Vue 3, and Inertia application for generating images from prompts and optional reference images. Pixelforge generates the images, and OpenAI Moderation screens prompts before submission. Users can preview estimated costs, follow generation status in their history, download images, and top up simulated credits. Verified administrators can inspect generations, grant credits, and export reports.
 
+[Open the live app](https://reimagine.pandusudo.xyz/)
+
 ## Quick start
 
 Use PHP 8.3 or newer, Composer 2, Node.js 22 with npm, and PostgreSQL with the PHP `pdo_pgsql` extension. Install the PHP dependencies and create a local environment file from a fresh checkout.
