@@ -119,4 +119,36 @@ class ReconcilePixelforgeGenerationsTest extends TestCase
         $this->artisan('pixelforge:reconcile')->assertSuccessful();
         Http::assertSentCount(1);
     }
+
+    public function test_polling_defers_an_incomplete_success_before_settling_once(): void
+    {
+        $this->freezeTime();
+        $owner = User::factory()->create();
+        $generation = $owner->generations()->create([
+            'prompt' => 'Cup', 'pixelforge_id' => 'gen_cup', 'credit_reservation_quarter_nanodollars' => 2000000000,
+        ]);
+        $snapshot = ['id' => 'gen_cup', 'object' => 'generation', 'status' => 'succeeded'];
+        Http::preventStrayRequests();
+        Http::fake(['*/gen_cup' => Http::sequence()
+            ->push($snapshot, 200, ['Retry-After' => '90'])
+            ->push($snapshot + PixelforgePricing::billedUsage())]);
+
+        $this->travel(1)->minute();
+        $this->artisan('pixelforge:reconcile')->assertSuccessful();
+        $this->assertDatabaseMissing('pixelforge_generation_states', ['id' => 'gen_cup']);
+        $this->assertDatabaseHas('generations', [
+            'id' => $generation->id, 'status_check_failures' => 1, 'next_status_check_at' => now()->addSeconds(90),
+        ]);
+        $this->assertSame(['available' => 18000000000, 'reserved' => 2000000000], app(GenerationCredits::class)->amounts($owner));
+
+        $this->travel(90)->seconds();
+        $this->artisan('pixelforge:reconcile')->assertSuccessful();
+        $this->actingAs($owner)->getJson(route('generations.show', $generation))
+            ->assertJsonPath('status', 'Succeeded')->assertJsonPath('actualCost', '0.46734375');
+        $this->assertSame(['available' => 18130625000, 'reserved' => 0], app(GenerationCredits::class)->amounts($owner));
+
+        $this->travel(1)->minute();
+        $this->artisan('pixelforge:reconcile')->assertSuccessful();
+        Http::assertSentCount(2);
+    }
 }

@@ -66,24 +66,12 @@ class GenerationController
             },
             'pricing' => fn () => $this->pricing->cached(),
             'generations' => function () use ($request, $results) {
-                $query = $results->query($request->user()->id);
-                $terminalStatuses = ['succeeded', 'failed'];
-                // The current generation occupies one slot while the workspace shows three others.
-                $recent = (clone $query)->select('generations.id')->latest('generations.id')->limit(4);
                 $currentId = filter_var($request->header('X-Current-Generation'), FILTER_VALIDATE_INT, [
                     'options' => ['min_range' => 1],
                 ]);
 
-                return $query->where(function ($visible) use ($terminalStatuses, $recent, $currentId) {
-                    $visible->whereNull('states.status')
-                        ->orWhereNotIn('states.status', $terminalStatuses)
-                        ->orWhereIn('generations.id', $recent);
-
-                    if ($currentId !== false) {
-                        $visible->orWhere('generations.id', $currentId);
-                    }
-                })
-                    ->latest('generations.id')->get()->map($results->present(...));
+                return $results->workspaceQuery($request->user()->id, $currentId === false ? null : $currentId)
+                    ->get()->map($results->present(...));
             },
         ]);
     }
@@ -115,12 +103,18 @@ class GenerationController
             'reference_images' => $validated['reference_images'] ?? [],
         ];
 
-        return Cache::lock('pixelforge:submit:'.$submissionId, 30)->get(fn () => $this->checkSubmissionBeforeQueueing(
+        $response = Cache::lock('pixelforge:submit:'.$submissionId, 30)->get(fn () => $this->checkSubmissionBeforeQueueing(
             $request->user(),
             $submissionId,
             $payload,
             $validated['estimate'] ?? null,
-        )) ?: response()->json(['message' => 'This submission is still in progress. Try again shortly.'], 429, ['Retry-After' => '2']);
+        ));
+
+        if ($response === false) {
+            return response()->json(['message' => 'This submission is still in progress. Try again shortly.'], 429, ['Retry-After' => '2']);
+        }
+
+        return $response;
     }
 
     // Return the status and result of a generation owned by the user.
@@ -135,9 +129,9 @@ class GenerationController
      * Reuse an existing submission or check pricing and moderation before queueing it.
      *
      * @param  array{prompt: string, size: string, quality: string, reference_images: list<string>}  $payload
-     * @param  array{minimum: int|string, maximum: int|string}|null  $shown
+     * @param  array{minimum: int|string, maximum: int|string}|null  $submittedEstimate
      */
-    private function checkSubmissionBeforeQueueing(User $user, string $submissionId, array $payload, ?array $shown): JsonResponse
+    private function checkSubmissionBeforeQueueing(User $user, string $submissionId, array $payload, ?array $submittedEstimate): JsonResponse
     {
         $generation = Generation::query()->where('submission_id', $submissionId)->first();
         if ($generation !== null) {
@@ -150,21 +144,23 @@ class GenerationController
             }
         }
 
-        $latest = $this->pricing->refresh();
-        if ($latest === null) {
+        $latestPricing = $this->pricing->refresh();
+        if ($latestPricing === null) {
             return response()->json(['message' => 'Pricing is unavailable. Try again shortly.'], 503);
         }
 
         $estimate = $this->pricing->estimate(
-            $latest,
+            $latestPricing,
             $payload['prompt'],
             $payload['size'],
             $payload['quality'],
             count($payload['reference_images']),
         );
 
-        if ($shown === null || (int) $shown['minimum'] !== $estimate['minimum'] || (int) $shown['maximum'] !== $estimate['maximum']) {
-            return response()->json(['pricing' => $latest, 'estimate' => $estimate], 409);
+        if ($submittedEstimate === null
+            || (int) $submittedEstimate['minimum'] !== $estimate['minimum']
+            || (int) $submittedEstimate['maximum'] !== $estimate['maximum']) {
+            return response()->json(['pricing' => $latestPricing, 'estimate' => $estimate], 409);
         }
 
         $moderation = $this->moderation->allows($payload['prompt']);
@@ -186,7 +182,7 @@ class GenerationController
      */
     private function reserveCreditsAndQueueGeneration(User $user, ?Generation $generation, string $submissionId, array $payload, array $estimate): JsonResponse
     {
-        $reservation = $estimate['maximum'] * 4000;
+        $reservation = $estimate['maximum'] * GenerationCredits::UNITS_PER_MICRODOLLAR;
         $outcome = DB::transaction(function () use ($user, $generation, $submissionId, $payload, $estimate, $reservation) {
             $account = User::query()->lockForUpdate()->findOrFail($user->id);
             $generation?->refresh();

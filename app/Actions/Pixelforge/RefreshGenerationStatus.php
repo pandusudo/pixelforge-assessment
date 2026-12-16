@@ -5,6 +5,7 @@ namespace App\Actions\Pixelforge;
 use App\Services\PixelforgeGenerationCost;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -110,20 +111,20 @@ class RefreshGenerationStatus
         $snapshot = $response->object();
         if (! $response->ok() || ! $snapshot instanceof stdClass || ($snapshot->id ?? null) !== $id
             || ($snapshot->object ?? null) !== 'generation'
-            || ! in_array($snapshot->status ?? null, SyncGeneration::STATUSES, true)
-            || ($snapshot->status === 'succeeded' && $this->calculator->calculate('succeeded', $snapshot) === null)) {
-            $delay = $this->defer($generation, 'HTTP '.$response->status(), (int) $response->header('Retry-After'));
-            if (in_array($response->status(), [401, 403, 429], true)) {
-                Cache::put(self::COOLDOWN, true, $delay);
-
-                return GenerationStatusCheck::CoolingDown;
-            }
-
-            return GenerationStatusCheck::Deferred;
+            || ! in_array($snapshot->status ?? null, SyncGeneration::STATUSES, true)) {
+            return $this->deferResponse($generation, $response);
         }
 
-        DB::transaction(function () use ($snapshot, $generation): void {
-            $this->sync->handle($snapshot, null);
+        $costs = null;
+        if ($snapshot->status === 'succeeded') {
+            $costs = $this->calculator->calculate('succeeded', $snapshot);
+            if ($costs === null) {
+                return $this->deferResponse($generation, $response);
+            }
+        }
+
+        DB::transaction(function () use ($snapshot, $generation, $costs): void {
+            $this->sync->handle($snapshot, null, precomputedCosts: $costs);
             DB::table('generations')->where('id', $generation->id)->update([
                 'status_check_failures' => 0,
                 'next_status_check_at' => now()->addMinute(),
@@ -131,6 +132,18 @@ class RefreshGenerationStatus
         }, attempts: 3);
 
         return GenerationStatusCheck::Checked;
+    }
+
+    private function deferResponse(stdClass $generation, Response $response): GenerationStatusCheck
+    {
+        $delay = $this->defer($generation, 'HTTP '.$response->status(), (int) $response->header('Retry-After'));
+        if (in_array($response->status(), [401, 403, 429], true)) {
+            Cache::put(self::COOLDOWN, true, $delay);
+
+            return GenerationStatusCheck::CoolingDown;
+        }
+
+        return GenerationStatusCheck::Deferred;
     }
 
     private function defer(stdClass $generation, string $reason, int $retryAfter = 0): int

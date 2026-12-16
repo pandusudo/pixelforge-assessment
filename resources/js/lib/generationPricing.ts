@@ -1,5 +1,8 @@
 import { formatUsdRange } from '@/lib/formatUsd';
 
+const MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR = 5;
+const QUARTER_NANODOLLARS_PER_MICRODOLLAR = 4_000;
+
 export const sizeOptions = [
     { value: '1024x1024', label: 'Square' },
     { value: '1536x1024', label: 'Landscape' },
@@ -63,9 +66,13 @@ export function estimateGenerationCost(
         maximumText * rates.input_text_tokens +
         reasoning.max * rates.reasoning_tokens;
 
+    // Match the server estimate by applying markup and rounding the range outward.
+    const markup = MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR;
+    const unitsPerMicrodollar = QUARTER_NANODOLLARS_PER_MICRODOLLAR;
+
     return {
-        minimum: Math.floor((minimum * 5) / 4000),
-        maximum: Math.ceil((maximum * 5) / 4000),
+        minimum: Math.floor((minimum * markup) / unitsPerMicrodollar),
+        maximum: Math.ceil((maximum * markup) / unitsPerMicrodollar),
     };
 }
 

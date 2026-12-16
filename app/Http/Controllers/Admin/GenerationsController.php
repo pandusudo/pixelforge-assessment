@@ -11,7 +11,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -94,14 +93,13 @@ class GenerationsController
 
     public function show(Generation $generation, GenerationReport $report): Response
     {
-        $row = $report->query(now('UTC')->toImmutable())
+        $row = $report->query(now('UTC')->toImmutable(), includeFailureSnapshot: true)
             ->join('users', 'users.id', '=', 'report.user_id')->where('report.id', $generation->id)
             ->firstOrFail(['report.*', 'users.name as user_name']);
 
         $error = $generation->getAttribute('submission_error');
         if ($row->provider_status === 'failed') {
-            $snapshot = DB::table('pixelforge_generation_states')->where('id', $row->pixelforge_id)->value('snapshot');
-            $error = json_decode((string) $snapshot)->error->code ?? $error;
+            $error = json_decode((string) $row->failure_snapshot)->error->code ?? $error;
         }
 
         return Inertia::render('admin/GenerationDetail', [

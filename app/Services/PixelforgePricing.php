@@ -110,9 +110,12 @@ class PixelforgePricing
         $minimum = $fixed + $minimumText * $rates['input_text_tokens'] + $reasoning['min'] * $rates['reasoning_tokens'];
         $maximum = $fixed + $maximumText * $rates['input_text_tokens'] + $reasoning['max'] * $rates['reasoning_tokens'];
 
+        $markup = PixelforgeGenerationCost::MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR;
+        $unitsPerMicrodollar = GenerationCredits::UNITS_PER_MICRODOLLAR;
+
         return [
-            'minimum' => intdiv($minimum * 5, 4000),
-            'maximum' => intdiv($maximum * 5 + 3999, 4000),
+            'minimum' => intdiv($minimum * $markup, $unitsPerMicrodollar),
+            'maximum' => intdiv($maximum * $markup + ($unitsPerMicrodollar - 1), $unitsPerMicrodollar),
         ];
     }
 

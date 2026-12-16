@@ -20,7 +20,7 @@ class GenerationReport
 
     public function __construct(private GenerationResults $results) {}
 
-    public function query(CarbonImmutable $now): Builder
+    public function query(CarbonImmutable $now, bool $includeFailureSnapshot = false): Builder
     {
         $submissions = $this->results->snapshotQuery()->select(
             'generations.id', 'generations.user_id', 'generations.pixelforge_id',
@@ -31,6 +31,10 @@ class GenerationReport
             WHEN 'rejected' THEN 'failed' ELSE 'queued' END) AS status")
             ->selectRaw(GenerationCredits::DEBITED_COST_SQL.' AS debited_cost')
             ->selectRaw(GenerationCredits::RESERVED_COST_SQL.' AS reserved_cost');
+
+        if ($includeFailureSnapshot) {
+            $submissions->selectRaw("CASE WHEN states.status = 'failed' THEN states.snapshot END AS failure_snapshot");
+        }
 
         $withIssues = DB::query()->fromSub($submissions, 'submissions')->select('submissions.*')
             ->selectRaw("CASE WHEN status = 'review' THEN 1 ELSE 0 END AS needs_review")

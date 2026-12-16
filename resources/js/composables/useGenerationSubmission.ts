@@ -82,31 +82,33 @@ export function useGenerationSubmission() {
             if (response.status === 202) {
                 resetSubmission();
                 return body.generation as GenerationResult;
-            } else if (
-                response.status === 409 &&
-                body.pricing &&
-                body.estimate
-            ) {
+            }
+
+            if (response.status === 409 && body.pricing && body.estimate) {
                 updatedPricing.value = body.pricing;
                 pendingEstimate.value = body.estimate;
-            } else if (response.status === 422) {
+                return;
+            }
+
+            if (response.status === 422) {
                 promptError.value = body.errors?.prompt?.[0] ?? '';
                 if (!promptError.value) {
                     formError.value =
                         body.message ?? 'Check your inputs and try again.';
                 }
-            } else {
-                formError.value = body.message ?? unavailableMessage;
-                const seconds = Number(response.headers.get('Retry-After'));
-                if (Number.isFinite(seconds) && seconds > 0) {
-                    isRetryCoolingDown.value = true;
-                    retryTimer = setTimeout(
-                        () => {
-                            isRetryCoolingDown.value = false;
-                        },
-                        Math.min(seconds * 1000, 2_147_483_647),
-                    );
-                }
+                return;
+            }
+
+            formError.value = body.message ?? unavailableMessage;
+            const seconds = Number(response.headers.get('Retry-After'));
+            if (Number.isFinite(seconds) && seconds > 0) {
+                isRetryCoolingDown.value = true;
+                retryTimer = setTimeout(
+                    () => {
+                        isRetryCoolingDown.value = false;
+                    },
+                    Math.min(seconds * 1000, 2_147_483_647),
+                );
             }
         } catch {
             if (!request.signal.aborted) {

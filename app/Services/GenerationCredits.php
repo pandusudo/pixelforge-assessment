@@ -10,6 +10,8 @@ class GenerationCredits
 {
     public const UNITS_PER_CENT = 40_000_000;
 
+    public const UNITS_PER_MICRODOLLAR = 4_000; // Quarter-nanodollars per microdollar.
+
     public const DEBITED_COST_SQL = "CASE
         WHEN states.status = 'succeeded' AND generations.credit_reservation_quarter_nanodollars IS NOT NULL
         THEN states.actual_cost_quarter_nanodollars ELSE 0 END";

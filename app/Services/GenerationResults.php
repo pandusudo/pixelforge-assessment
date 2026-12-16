@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Generation;
 use Illuminate\Database\Eloquent\Builder;
+use stdClass;
 
 class GenerationResults
 {
@@ -16,6 +17,24 @@ class GenerationResults
     public function query(int $userId): Builder
     {
         return $this->snapshotQuery()->where('generations.user_id', $userId);
+    }
+
+    /** @return Builder<Generation> */
+    public function workspaceQuery(int $userId, ?int $currentGenerationId): Builder
+    {
+        $query = $this->query($userId);
+        // The current generation occupies one slot while the workspace shows three others.
+        $recent = (clone $query)->select('generations.id')->latest('generations.id')->limit(4);
+
+        return $query->where(function (Builder $visible) use ($recent, $currentGenerationId): void {
+            $visible->whereNull('states.status')
+                ->orWhereNotIn('states.status', ['succeeded', 'failed'])
+                ->orWhereIn('generations.id', $recent);
+
+            if ($currentGenerationId !== null) {
+                $visible->orWhere('generations.id', $currentGenerationId);
+            }
+        })->latest('generations.id');
     }
 
     /** @return Builder<Generation> */
@@ -42,8 +61,7 @@ class GenerationResults
             'rejected' => 'failed',
             default => 'queued',
         };
-        $storedSnapshot = $generation->getAttribute('snapshot');
-        $snapshot = is_string($storedSnapshot) ? json_decode($storedSnapshot) : null;
+        $snapshot = $this->decodeSnapshot($generation);
         $minimum = $generation->estimate_minimum_microdollars;
         $maximum = $generation->estimate_maximum_microdollars;
         $actual = $generation->getAttribute('actual_cost_quarter_nanodollars');
@@ -55,9 +73,11 @@ class GenerationResults
             'status' => ucfirst($status),
             'delayed' => in_array($status, ['queued', 'processing'], true)
                 && $generation->created_at->lte(now()->subMinutes(2)),
-            'imageUrl' => $status === 'succeeded' && $generation->image_archived_at !== null
-                ? route('generations.image', $generation->id, absolute: false)
-                : $this->providerImageUrl($generation),
+            'imageUrl' => match (true) {
+                $status !== 'succeeded' => null,
+                $generation->image_archived_at !== null => route('generations.image', $generation->id, absolute: false),
+                default => $this->imageUrlFromSnapshot($snapshot),
+            },
             'errorMessage' => $status === 'failed' ? match ($snapshot->error->code ?? $generation->submission_error) {
                 'content_policy_violation' => 'Pixelforge rejected this prompt. Edit it and try again.',
                 'validation_failed' => 'Pixelforge rejected the generation settings.',
@@ -86,14 +106,21 @@ class GenerationResults
             return null;
         }
 
+        return $this->imageUrlFromSnapshot($this->decodeSnapshot($generation));
+    }
+
+    private function decodeSnapshot(Generation $generation): ?stdClass
+    {
         $raw = $generation->getAttribute('snapshot');
         $snapshot = is_string($raw) ? json_decode($raw) : null;
 
-        return $this->imageUrl($snapshot->image_url ?? null, $snapshot->image_url_expires_at ?? null);
+        return $snapshot instanceof stdClass ? $snapshot : null;
     }
 
-    private function imageUrl(mixed $url, mixed $expiresAt): ?string
+    private function imageUrlFromSnapshot(?stdClass $snapshot): ?string
     {
+        $url = $snapshot->image_url ?? null;
+        $expiresAt = $snapshot->image_url_expires_at ?? null;
         if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL)
             || ! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
             return null;

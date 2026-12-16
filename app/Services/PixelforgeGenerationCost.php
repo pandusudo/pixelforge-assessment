@@ -6,6 +6,8 @@ use stdClass;
 
 class PixelforgeGenerationCost
 {
+    public const MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR = 5;
+
     private const TOKEN_TYPES = ['input_text_tokens', 'input_image_tokens', 'output_tokens', 'reasoning_tokens'];
 
     /**
@@ -26,14 +28,14 @@ class PixelforgeGenerationCost
         return [
             'provider_cost_nanodollars' => $providerCost,
             // One provider nanodollar becomes five quarter-nanodollars with the markup.
-            'actual_cost_quarter_nanodollars' => $providerCost * 5,
+            'actual_cost_quarter_nanodollars' => $providerCost * self::MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR,
         ];
     }
 
     private function calculateProviderCost(?stdClass $snapshot): ?int
     {
         $cost = 0;
-        $maximumCost = intdiv(PHP_INT_MAX, 5);
+        $maximumCost = intdiv(PHP_INT_MAX, self::MARKED_UP_QUARTER_NANODOLLARS_PER_NANODOLLAR);
 
         foreach (self::TOKEN_TYPES as $type) {
             $tokens = $snapshot->usage->{$type} ?? null;

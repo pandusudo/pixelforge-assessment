@@ -142,6 +142,24 @@ class AdminGenerationDetailTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_failed_generation_detail_uses_the_provider_error_and_preserves_the_local_fallback(): void
+    {
+        $generation = $this->generation(User::factory()->create(), 'failed');
+        $generation->forceFill(['submission_error' => 'timeout'])->save();
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $detail = route('admin.generation-details.show', $generation);
+
+        foreach ([['error' => ['code' => 'generation_failed']], []] as $snapshot) {
+            DB::table('pixelforge_generation_states')->where('id', $generation->pixelforge_id)
+                ->update(['snapshot' => json_encode((object) $snapshot, JSON_THROW_ON_ERROR)]);
+
+            $this->get($detail)->assertInertia(fn (Assert $page) => $page
+                ->where('generation.errorCode', $snapshot['error']['code'] ?? 'timeout')
+                ->missing('generation.snapshot')
+                ->missing('generation.failure_snapshot'));
+        }
+    }
+
     private function generation(User $owner, string $status, ?int $actual = null): Generation
     {
         $generation = $owner->generations()->make([
