@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import GenerationDownloadButton from '@/components/GenerationDownloadButton.vue';
 import GenerationImageViewer from '@/components/GenerationImageViewer.vue';
 import { Button } from '@/components/ui/button';
-import { formatUsdRange } from '@/lib/formatUsd';
+import { formatUsd, formatUsdRange } from '@/lib/formatUsd';
 import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 const props = defineProps<{
@@ -57,7 +57,7 @@ const actual = computed(() => {
           props.generation.status === 'Succeeded'
             ? 'Pending'
             : 'Unavailable'
-        : `$${actualCost}`;
+        : formatUsd(actualCost);
 });
 
 function markImageUnavailable(event: Event) {
