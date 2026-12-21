@@ -119,6 +119,11 @@ class RefreshGenerationStatus
         if ($snapshot->status === 'succeeded') {
             $costs = $this->calculator->calculate('succeeded', $snapshot);
             if ($costs === null) {
+                // Preserve a usable image even if the provider has yet to supply billing data.
+                if (is_string($snapshot->image_url ?? null)) {
+                    DB::transaction(fn () => $this->sync->handle($snapshot, null), attempts: 3);
+                }
+
                 return $this->deferResponse($generation, $response);
             }
         }

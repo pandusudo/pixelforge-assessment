@@ -42,10 +42,10 @@ class UsageTest extends TestCase
             ->where('creditBalance.reserved', '0.00')
             ->where('totalSpent', '0.00000000375')
             ->where('billedCount', 2)
-            ->has('charges', 2)
-            ->where('charges.0.prompt', 'gen_latest')
-            ->where('charges.0.actualCost', '0.0000000025')
-            ->where('charges.1.prompt', 'gen_first'));
+            ->has('charges.data', 2)
+            ->where('charges.data.0.prompt', 'gen_latest')
+            ->where('charges.data.0.actualCost', '0.0000000025')
+            ->where('charges.data.1.prompt', 'gen_first'));
     }
 
     public function test_usage_requires_authentication(): void

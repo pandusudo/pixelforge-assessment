@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pixelforge;
 
+use App\Jobs\CheckPixelforgeGeneration;
 use App\Jobs\SendPixelforgeGeneration;
 use App\Models\Generation;
 use Illuminate\Database\Eloquent\Builder;
@@ -104,6 +105,9 @@ class SubmitGeneration
         }
 
         DB::transaction(fn () => $this->sync->handle($snapshot, $generation->submission_id), attempts: 3);
+        if (RefreshGenerationStatus::canCheck($snapshot->id, $snapshot->status, $snapshot->status === 'succeeded')) {
+            CheckPixelforgeGeneration::enqueue($generation->id);
+        }
 
         return true;
     }
@@ -148,7 +152,9 @@ class SubmitGeneration
             'submission_ambiguous' => $ambiguous,
             'submission_error' => $code,
         ])) {
-            SendPixelforgeGeneration::dispatch($generation->id)->delay($due);
+            if (config('queue.default') !== 'cloud' || $due->getTimestamp() - now()->getTimestamp() <= 900) {
+                SendPixelforgeGeneration::dispatch($generation->id)->delay($due);
+            }
         }
     }
 

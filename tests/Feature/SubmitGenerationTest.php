@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Pixelforge\SubmitGeneration;
+use App\Jobs\CheckPixelforgeGeneration;
+use App\Jobs\SendPixelforgeGeneration;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -346,6 +350,33 @@ class SubmitGenerationTest extends TestCase
         $this->artisan('queue:work', ['--once' => true])->assertSuccessful();
         $this->getJson('/generations/'.$response->json('id'))->assertJsonPath('status', 'Queued');
         Http::assertSentCount(3);
+    }
+
+    public function test_cloud_retries_beyond_the_queue_delay_limit_remain_due_for_recovery(): void
+    {
+        $this->freezeTime();
+        config(['queue.default' => 'cloud']);
+        Queue::fake();
+        $this->fakeSubmit(Http::sequence()
+            ->push(['error' => ['code' => 'rate_limit_exceeded']], 429, ['Retry-After' => '901'])
+            ->push($this->snapshot(), 202));
+
+        $response = $this->postJson('/generate', $this->submission())->assertAccepted();
+        $id = $response->json('id');
+        $submit = app(SubmitGeneration::class);
+        $submit->handle($id);
+        Queue::assertPushed(SendPixelforgeGeneration::class, 1);
+        $this->assertDatabaseHas('generations', ['id' => $id, 'retry_at' => now()->addSeconds(901)]);
+
+        $this->artisan('pixelforge:recover')->assertSuccessful();
+        Queue::assertPushed(SendPixelforgeGeneration::class, 1);
+
+        $this->travel(901)->seconds();
+        $this->artisan('pixelforge:recover')->assertSuccessful();
+        Queue::assertPushed(SendPixelforgeGeneration::class, 2);
+        $submit->handle($id);
+        Queue::assertPushed(CheckPixelforgeGeneration::class, fn ($job) => $job->generationId === $id
+            && $job->delay->getTimestamp() === now()->addMinute()->getTimestamp());
     }
 
     public function test_retry_after_timeout_replays_the_same_provider_request(): void

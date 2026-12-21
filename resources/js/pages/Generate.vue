@@ -21,7 +21,10 @@ import {
     type Size,
 } from '@/lib/generationPricing';
 import { history } from '@/routes';
-import { type GenerationResult } from '@/types/generation';
+import {
+    needsGenerationRefresh,
+    type GenerationResult,
+} from '@/types/generation';
 
 const generationGuideSteps = [
     {
@@ -186,6 +189,14 @@ async function submit() {
             @submit="submit"
         />
 
+        <Button
+            v-if="generations.some(needsGenerationRefresh) || statusError"
+            variant="outline"
+            size="sm"
+            @click="refresh"
+        >
+            Refresh status
+        </Button>
         <p
             v-if="statusError"
             role="status"

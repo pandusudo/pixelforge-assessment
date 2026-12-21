@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Check, Sparkles } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import DashboardPage from '@/components/DashboardPage.vue';
 import { Button } from '@/components/ui/button';
+import { useStatusPolling } from '@/composables/useStatusPolling';
 import { formatUsd } from '@/lib/formatUsd';
 import { generate, history, usage } from '@/routes';
 
@@ -45,15 +46,13 @@ const progressLabel = computed(
 );
 const saving = ref(false);
 const error = ref('');
-const { start, stop } = usePoll(
-    3000,
-    { only: ['tasks', 'processing', 'gettingStartedOpen'] },
-    { autoStart: false },
-);
-watch(
+const { refresh } = useStatusPolling(
     () => props.processing,
-    (processing) => (processing ? start() : stop()),
-    { immediate: true },
+    (finish) =>
+        router.reload({
+            only: ['tasks', 'processing', 'gettingStartedOpen'],
+            onFinish: finish,
+        }),
 );
 
 function skip(task: Task) {
@@ -83,6 +82,9 @@ function skip(task: Task) {
 <template>
     <Head title="Getting Started" />
     <DashboardPage title="Getting Started" class="max-w-3xl">
+        <Button v-if="processing" variant="outline" size="sm" @click="refresh"
+            >Refresh status</Button
+        >
         <div class="studio-panel flex items-center gap-4 p-4 sm:p-5">
             <span
                 class="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"

@@ -10,7 +10,6 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -55,7 +54,7 @@ class ProfileController extends Controller
         Auth::logout();
 
         $user->delete();
-        Storage::disk('local')->deleteDirectory(GenerationImages::directory($user->id));
+        app(GenerationImages::class)->deleteForUser($user->id);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

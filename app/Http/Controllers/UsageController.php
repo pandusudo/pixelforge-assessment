@@ -17,19 +17,19 @@ class UsageController
 {
     public function index(Request $request, GenerationResults $results): Response
     {
-        $charges = $results->query($request->user()->id)
+        $query = $results->query($request->user()->id)
             ->select('generations.id', 'generations.prompt', 'generations.created_at', 'states.actual_cost_quarter_nanodollars')
             ->where('states.status', 'succeeded')
-            ->whereNotNull('states.actual_cost_quarter_nanodollars')
-            ->latest('generations.id')
-            ->get();
+            ->whereNotNull('states.actual_cost_quarter_nanodollars');
+        $totals = (clone $query)->toBase()->select([])
+            ->selectRaw('COUNT(*) AS billed, COALESCE(SUM(states.actual_cost_quarter_nanodollars), 0) AS spent')->first();
 
         return Inertia::render('Usage', [
             'recordOnboardingVisit' => $request->user()->onboarding_step !== null
                 && $request->user()->onboarding_usage_at === null,
-            'totalSpent' => $results->actualCostUsd($charges->sum('actual_cost_quarter_nanodollars')),
-            'billedCount' => $charges->count(),
-            'charges' => $charges->map(fn (Generation $generation) => [
+            'totalSpent' => $results->actualCostUsd((int) $totals->spent),
+            'billedCount' => (int) $totals->billed,
+            'charges' => $query->latest('generations.id')->paginate(25)->through(fn (Generation $generation) => [
                 'id' => $generation->id,
                 'date' => $generation->created_at->toDateString(),
                 'prompt' => $generation->prompt,

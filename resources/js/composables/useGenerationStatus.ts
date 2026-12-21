@@ -1,17 +1,35 @@
 import { router } from '@inertiajs/vue3';
-import { useDocumentVisibility } from '@vueuse/core';
-import {
-    computed,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    watch,
-    type Ref,
-} from 'vue';
+import { computed, onBeforeUnmount, ref, type Ref } from 'vue';
+import { useStatusPolling } from '@/composables/useStatusPolling';
 import {
     needsGenerationRefresh,
     type GenerationResult,
 } from '@/types/generation';
+
+export function generationBillingChanged(
+    before: GenerationResult[],
+    after: GenerationResult[],
+) {
+    const previous = new Map(
+        before.map((generation) => [generation.id, generation]),
+    );
+
+    return (
+        after.some((generation) => {
+            const old = previous.get(generation.id);
+            return (
+                old !== undefined &&
+                (old.status !== generation.status ||
+                    old.actualCost !== generation.actualCost)
+            );
+        }) ||
+        before.some(
+            (generation) =>
+                needsGenerationRefresh(generation) &&
+                !after.some(({ id }) => generation.id === id),
+        )
+    );
+}
 
 export function useGenerationStatus(
     serverGenerations: () => GenerationResult[],
@@ -19,7 +37,8 @@ export function useGenerationStatus(
 ) {
     const accepted = ref<GenerationResult[]>([]);
     const statusError = ref('');
-    const visibility = useDocumentVisibility();
+    const paused = ref(false);
+    let cancel: (() => void) | undefined;
     const generations = computed(() => {
         const byId = new Map(
             accepted.value.map((generation) => [generation.id, generation]),
@@ -30,93 +49,67 @@ export function useGenerationStatus(
 
         return [...byId.values()].sort((a, b) => b.id - a.id);
     });
-    const hasPendingUpdates = computed(() =>
-        generations.value.some(needsGenerationRefresh),
+
+    const polling = useStatusPolling(
+        () =>
+            !paused.value &&
+            (generations.value.some(needsGenerationRefresh) ||
+                !!statusError.value),
+        (finish, manual) => {
+            const before = generations.value;
+            const refreshFailed = () => {
+                statusError.value = 'Could not refresh generations.';
+                return false as const;
+            };
+
+            router.reload({
+                only: manual
+                    ? ['generations', 'creditBalance', 'gettingStartedOpen']
+                    : ['generations'],
+                headers:
+                    currentGenerationId.value === null
+                        ? undefined
+                        : {
+                              'X-Current-Generation': String(
+                                  currentGenerationId.value,
+                              ),
+                          },
+                onCancelToken: (token) => {
+                    cancel = () => token.cancel();
+                },
+                onSuccess: () => {
+                    statusError.value = '';
+                    const ids = new Set(
+                        serverGenerations().map(({ id }) => id),
+                    );
+                    accepted.value = accepted.value.filter(
+                        ({ id }) => !ids.has(id),
+                    );
+                    if (
+                        !manual &&
+                        generationBillingChanged(before, generations.value)
+                    ) {
+                        router.reload({
+                            only: ['creditBalance', 'gettingStartedOpen'],
+                        });
+                    }
+                },
+                onHttpException: refreshFailed,
+                onNetworkError: refreshFailed,
+                onFinish: () => {
+                    cancel = undefined;
+                    finish();
+                },
+            });
+        },
     );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let cancel: (() => void) | undefined;
-    let paused = false;
-    let mounted = false;
-
-    function schedule() {
-        clearTimeout(timer);
-        if (
-            mounted &&
-            !paused &&
-            visibility.value === 'visible' &&
-            (hasPendingUpdates.value || statusError.value)
-        ) {
-            timer = setTimeout(refresh, 3000);
-        }
-    }
-
-    function refresh() {
-        clearTimeout(timer);
-        paused = false;
-        if (!mounted || cancel) return;
-
-        function refreshFailed() {
-            statusError.value =
-                'Could not refresh generations. Retrying shortly.';
-            return false as const;
-        }
-
-        router.reload({
-            only: ['generations', 'creditBalance', 'gettingStartedOpen'],
-            headers:
-                currentGenerationId.value === null
-                    ? undefined
-                    : {
-                          'X-Current-Generation': String(
-                              currentGenerationId.value,
-                          ),
-                      },
-            onCancelToken: (token) => {
-                cancel = () => token.cancel();
-            },
-            onSuccess: () => {
-                statusError.value = '';
-                const ids = new Set(serverGenerations().map(({ id }) => id));
-                accepted.value = accepted.value.filter(
-                    ({ id }) => !ids.has(id),
-                );
-            },
-            onHttpException: refreshFailed,
-            onNetworkError: refreshFailed,
-            onFinish: () => {
-                cancel = undefined;
-                schedule();
-            },
-        });
-    }
 
     function cancelRefresh() {
-        paused = true;
-        clearTimeout(timer);
+        paused.value = true;
         cancel?.();
-        cancel = undefined;
     }
 
-    onMounted(() => {
-        mounted = true;
-        schedule();
-        watch(visibility, (tab) => {
-            if (
-                tab === 'visible' &&
-                !paused &&
-                (hasPendingUpdates.value || statusError.value)
-            ) {
-                refresh();
-            } else {
-                clearTimeout(timer);
-            }
-        });
-    });
-
-    onBeforeUnmount(() => {
-        mounted = false;
-        cancelRefresh();
-    });
+    onBeforeUnmount(cancelRefresh);
 
     function track(generation: GenerationResult) {
         accepted.value = [
@@ -125,5 +118,14 @@ export function useGenerationStatus(
         ];
     }
 
-    return { generations, statusError, track, refresh, cancelRefresh };
+    return {
+        generations,
+        statusError,
+        track,
+        cancelRefresh,
+        refresh: () => {
+            paused.value = false;
+            polling.refresh();
+        },
+    };
 }

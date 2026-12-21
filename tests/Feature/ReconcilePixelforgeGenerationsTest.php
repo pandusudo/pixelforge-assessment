@@ -53,8 +53,8 @@ class ReconcilePixelforgeGenerationsTest extends TestCase
         Http::assertSentCount(2);
         Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET');
         $this->get(route('history'))->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('generations.0.status', ucfirst($status))->where('generations.0.actualCost', $cost)
-            ->where('generations.0.delayed', false));
+            ->where('generations.data.0.status', ucfirst($status))->where('generations.data.0.actualCost', $cost)
+            ->where('generations.data.0.delayed', false));
         $balance = app(GenerationCredits::class)->amounts($owner);
         $this->assertSame(0, $balance['reserved']);
         $this->assertSame(20000000000 - ($status === 'failed' ? 0 : 1869375000), $balance['available']);

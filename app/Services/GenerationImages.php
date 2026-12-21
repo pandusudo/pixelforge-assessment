@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Jobs\ArchiveGenerationImage;
 use App\Models\Generation;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -17,6 +19,31 @@ class GenerationImages
 
     public function __construct(private GenerationResults $results) {}
 
+    public function disk(): FilesystemAdapter
+    {
+        return Storage::disk(config('filesystems.generation_images_disk'));
+    }
+
+    public function existingDisk(string $path): ?FilesystemAdapter
+    {
+        $disk = $this->disk();
+        if ($disk->exists($path)) {
+            return $disk;
+        }
+
+        $local = Storage::disk('local');
+
+        return config('filesystems.generation_images_disk') !== 'local' && $local->exists($path) ? $local : null;
+    }
+
+    public function deleteForUser(int $userId): void
+    {
+        $this->disk()->deleteDirectory(self::directory($userId));
+        if (config('filesystems.generation_images_disk') !== 'local') {
+            Storage::disk('local')->deleteDirectory(self::directory($userId));
+        }
+    }
+
     public static function directory(int $userId): string
     {
         return "generation-images/{$userId}";
@@ -29,9 +56,8 @@ class GenerationImages
 
     public function archive(Generation $generation): ?string
     {
-        $disk = Storage::disk('local');
         $path = $this->path($generation);
-        if ($disk->exists($path)) {
+        if ($this->existingDisk($path) !== null) {
             $this->markArchived($generation);
 
             return $path;
@@ -42,8 +68,8 @@ class GenerationImages
             return null;
         }
 
-        return Cache::lock("generation-image:{$generation->id}", 30)->block(10, function () use ($generation, $path, $url) {
-            $disk = Storage::disk('local');
+        return Cache::lock("generation-image:{$generation->id}", 60)->block(10, function () use ($generation, $path, $url) {
+            $disk = $this->disk();
 
             if ($disk->exists($path)) {
                 $this->markArchived($generation);
@@ -66,6 +92,16 @@ class GenerationImages
                     }
 
                     rewind($temporary);
+                    if (config('filesystems.generation_images_disk') !== 'local') {
+                        if (! $disk->put($path, $temporary, ['ContentType' => 'image/png'])) {
+                            throw new RuntimeException('Could not save generation image.');
+                        }
+
+                        $this->markArchived($row);
+
+                        return $path;
+                    }
+
                     $pending = $path.'.partial';
                     try {
                         if (! $disk->put($pending, $temporary) || ! $disk->move($pending, $path)) {
@@ -85,7 +121,7 @@ class GenerationImages
         });
     }
 
-    public function archiveDue(): void
+    public function archiveDue(bool $enqueue = false): void
     {
         $this->results->snapshotQuery()
             ->where('states.status', 'succeeded')
@@ -96,9 +132,15 @@ class GenerationImages
             ->orderBy('generations.id')
             ->limit(5)
             ->get()
-            ->each(function (Generation $generation): void {
+            ->each(function (Generation $generation) use ($enqueue): void {
                 try {
-                    if ($this->archive($generation) !== null) {
+                    if ($enqueue && $this->results->providerImageUrl($generation) !== null) {
+                        ArchiveGenerationImage::dispatch($generation->id);
+
+                        return;
+                    }
+
+                    if (! $enqueue && $this->archive($generation) !== null) {
                         return;
                     }
                 } catch (Throwable $exception) {

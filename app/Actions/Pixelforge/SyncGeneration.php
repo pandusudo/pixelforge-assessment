@@ -2,12 +2,14 @@
 
 namespace App\Actions\Pixelforge;
 
+use App\Jobs\ArchiveGenerationImage;
 use App\Models\Generation;
 use App\Models\User;
 use App\Services\PixelforgeGenerationCost;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
+use Throwable;
 
 class SyncGeneration
 {
@@ -21,6 +23,26 @@ class SyncGeneration
      * @param  array{provider_cost_nanodollars: int, actual_cost_quarter_nanodollars: int}|null  $precomputedCosts
      */
     public function handle(stdClass $snapshot, ?string $submissionId, ?array $precomputedCosts = null): void
+    {
+        $this->store($snapshot, $submissionId, $precomputedCosts);
+
+        $generation = Generation::query()
+            ->join('pixelforge_generation_states as states', 'states.id', '=', 'generations.pixelforge_id')
+            ->where('generations.pixelforge_id', $snapshot->id)->where('states.status', 'succeeded')
+            ->whereNull('generations.image_archived_at')->value('generations.id');
+        if ($generation !== null) {
+            DB::afterCommit(static function () use ($generation): void {
+                try {
+                    ArchiveGenerationImage::dispatch($generation);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            });
+        }
+    }
+
+    /** @param array{provider_cost_nanodollars: int, actual_cost_quarter_nanodollars: int}|null $precomputedCosts */
+    private function store(stdClass $snapshot, ?string $submissionId, ?array $precomputedCosts): void
     {
         // Find the owner by provider ID or by a valid local submission UUID.
         $hasSubmissionId = $submissionId !== null && Str::isUuid($submissionId);
@@ -73,6 +95,12 @@ class SyncGeneration
             $storedQuery->update($state);
 
             return;
+        }
+
+        if ($stored->status === 'succeeded' && $snapshot->status === 'succeeded'
+            && is_string($snapshot->image_url ?? null)
+            && ! is_string(json_decode($stored->snapshot)->image_url ?? null)) {
+            $storedQuery->update(['snapshot' => $state['snapshot'], 'updated_at' => $state['updated_at']]);
         }
 
         // A matching terminal status can fill missing costs while preserving recorded amounts.

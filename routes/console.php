@@ -7,9 +7,16 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('pixelforge:reconcile')->everyMinute();
-Schedule::call(fn () => app(GenerationImages::class)->archiveDue())
-    ->name('pixelforge:archive-images')->everyMinute()->withoutOverlapping(2);
+Artisan::command('pixelforge:recover', function (GenerationImages $images): int {
+    $submissions = $this->call('pixelforge:dispatch-submissions');
+    $status = $this->call('pixelforge:reconcile');
+    $images->archiveDue(enqueue: config('queue.default') === 'cloud');
+
+    return max($submissions, $status);
+})->purpose('Recover pending Pixelforge submissions, statuses, and image archives');
+
+Schedule::command('pixelforge:recover')
+    ->cron(config('services.pixelforge.recovery_cron'))->onOneServer()->withoutOverlapping(5);
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -20,8 +27,6 @@ Artisan::command('pixelforge:dispatch-submissions', function () {
         ->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(25)
         ->pluck('id')->each(fn (int $id) => SendPixelforgeGeneration::dispatch($id));
 })->purpose('Recover pending Pixelforge submissions');
-
-Schedule::command('pixelforge:dispatch-submissions')->everyMinute()->withoutOverlapping();
 
 Artisan::command('pixelforge:retry-submission {submission_id}', function () {
     $row = Generation::query()->where('submission_id', $this->argument('submission_id'))->first();

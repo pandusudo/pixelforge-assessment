@@ -34,13 +34,29 @@ class GenerationHistoryTest extends TestCase
 
         $this->actingAs($owner)->get(route('history'))->assertInertia(fn (Assert $page) => $page
             ->component('History')
-            ->has('generations', 2)
-            ->where('generations.0.prompt', 'Queued prompt')
-            ->where('generations.0.status', 'Queued')
-            ->where('generations.1.prompt', 'Completed prompt')
-            ->where('generations.1.status', 'Succeeded')
-            ->where('generations.1.imageUrl', 'https://example.com/image.png')
-            ->where('generations.1.actualCost', '0.00000000125'));
+            ->has('generations.data', 2)
+            ->where('generations.data.0.prompt', 'Queued prompt')
+            ->where('generations.data.0.status', 'Queued')
+            ->where('generations.data.1.prompt', 'Completed prompt')
+            ->where('generations.data.1.status', 'Succeeded')
+            ->where('generations.data.1.imageUrl', 'https://example.com/image.png')
+            ->where('generations.data.1.actualCost', '0.00000000125'));
+    }
+
+    public function test_filtering_precedes_pagination_and_includes_local_failures(): void
+    {
+        $owner = User::factory()->create();
+        $owner->generations()->create(['prompt' => 'Rejected request', 'submission_status' => 'rejected']);
+        for ($i = 0; $i < 26; $i++) {
+            $owner->generations()->create(['prompt' => 'Sending', 'submission_status' => 'sending']);
+        }
+
+        $this->actingAs($owner)->get(route('history', ['status' => 'Sending', 'page' => 2]))
+            ->assertInertia(fn (Assert $page) => $page->has('generations.data', 1)
+                ->where('generations.total', 26)->where('generations.data.0.status', 'Sending'));
+        $this->get(route('history', ['status' => 'Failed']))
+            ->assertInertia(fn (Assert $page) => $page->has('generations.data', 1)
+                ->where('generations.data.0.prompt', 'Rejected request'));
     }
 
     public function test_history_requires_authentication(): void

@@ -32,7 +32,7 @@ class PixelforgeWebhookTest extends TestCase
         $this->actingAs($user)->get(route('usage'))->assertInertia(fn (Assert $page) => $page
             ->where('totalSpent', '0.00')
             ->where('billedCount', 0)
-            ->has('charges', 0));
+            ->has('charges.data', 0));
 
         $payload = $this->generation('evt_first', 'succeeded');
 
@@ -43,8 +43,8 @@ class PixelforgeWebhookTest extends TestCase
             ->component('Usage')
             ->where('totalSpent', '0.46734375')
             ->where('billedCount', 1)
-            ->has('charges', 1)
-            ->where('charges.0.actualCost', '0.46734375'));
+            ->has('charges.data', 1)
+            ->where('charges.data.0.actualCost', '0.46734375'));
 
         $this->assertDatabaseCount('pixelforge_webhook_events', 1);
         $this->assertDatabaseCount('pixelforge_generation_states', 1);

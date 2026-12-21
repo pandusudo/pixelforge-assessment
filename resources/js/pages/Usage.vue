@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Pagination from '@/components/admin/Pagination.vue';
+import type { AdminPage } from '@/types/admin';
 import { useOnboardingVisit } from '@/composables/useOnboardingVisit';
 import { Head } from '@inertiajs/vue3';
 import OnboardingGuide from '@/components/OnboardingGuide.vue';
@@ -11,7 +13,12 @@ const props = defineProps<{
     recordOnboardingVisit: boolean;
     totalSpent: string;
     billedCount: number;
-    charges: { id: number; date: string; prompt: string; actualCost: string }[];
+    charges: AdminPage<{
+        id: number;
+        date: string;
+        prompt: string;
+        actualCost: string;
+    }>;
 }>();
 const showGuide = useOnboardingVisit(
     'usage',
@@ -139,7 +146,7 @@ const usageGuideSteps = [
                         </tr>
                     </thead>
                     <tbody class="divide-y">
-                        <tr v-if="charges.length === 0">
+                        <tr v-if="charges.data.length === 0">
                             <td
                                 colspan="3"
                                 class="px-4 py-3 text-muted-foreground"
@@ -147,7 +154,10 @@ const usageGuideSteps = [
                                 No generation charges yet.
                             </td>
                         </tr>
-                        <tr v-for="generation in charges" :key="generation.id">
+                        <tr
+                            v-for="generation in charges.data"
+                            :key="generation.id"
+                        >
                             <td
                                 class="px-2 py-3 align-top wrap-anywhere text-muted-foreground sm:px-4"
                             >
@@ -186,6 +196,7 @@ const usageGuideSteps = [
                         </tr>
                     </tbody>
                 </table>
+                <Pagination :page="charges" label="charges" />
             </div>
         </section>
     </DashboardPage>

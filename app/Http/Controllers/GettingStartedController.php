@@ -27,7 +27,9 @@ class GettingStartedController
             'tasks' => $tasks,
             'credit' => $results->actualCostUsd((int) $user->getAttribute('credit_grant_quarter_nanodollars')),
             'processing' => $tasks['generation'] === 'pending' && $results->query($user->id)
-                ->where(fn ($query) => $query->whereNull('states.status')->orWhereIn('states.status', ['queued', 'processing']))
+                ->where(fn ($query) => $query->where(fn ($local) => $local->whereNull('states.status')->where(fn ($status) => $status
+                    ->whereNull('generations.submission_status')->orWhere('generations.submission_status', 'sending')))
+                    ->orWhereIn('states.status', ['queued', 'processing']))
                 ->exists(),
         ]);
     }

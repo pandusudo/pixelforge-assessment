@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { useOnboardingVisit } from '@/composables/useOnboardingVisit';
-import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import OnboardingGuide from '@/components/OnboardingGuide.vue';
 import DashboardPage from '@/components/DashboardPage.vue';
-import { useDocumentVisibility } from '@vueuse/core';
 import { Images, Plus } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import GenerationResultCard from '@/components/GenerationResultCard.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,7 +14,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { generate } from '@/routes';
+import { generate, history } from '@/routes';
+import Pagination from '@/components/admin/Pagination.vue';
+import { generationBillingChanged } from '@/composables/useGenerationStatus';
+import { useStatusPolling } from '@/composables/useStatusPolling';
+import type { AdminPage } from '@/types/admin';
 import {
     needsGenerationRefresh,
     type GenerationResult,
@@ -23,7 +26,8 @@ import {
 
 const props = defineProps<{
     recordOnboardingVisit: boolean;
-    generations: GenerationResult[];
+    generations: AdminPage<GenerationResult>;
+    status: string | null;
 }>();
 
 const statuses = [
@@ -34,88 +38,44 @@ const statuses = [
     'Succeeded',
     'Failed',
 ] as const;
-const statusFilter = ref('All statuses');
-
-const visibleGenerations = computed(() => {
-    const selectedStatus = statusFilter.value;
-
-    if (selectedStatus === 'All statuses') {
-        return props.generations;
-    }
-
-    return props.generations.filter(
-        (generation) => generation.status === selectedStatus,
-    );
+const statusFilter = computed({
+    get: () => props.status ?? 'All statuses',
+    set: (status: string) =>
+        router.get(history.url(), status === 'All statuses' ? {} : { status }, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['status', 'generations'],
+        }),
 });
-
-const hasPendingUpdates = computed(() =>
-    props.generations.some(needsGenerationRefresh),
-);
-const visibility = useDocumentVisibility();
+const visibleGenerations = computed(() => props.generations.data);
 const refreshFailed = ref(false);
-let mounted = false;
-let reloading = false;
-
-function reportRefreshFailure() {
-    refreshFailed.value = true;
-    return false as const;
-}
-
-const reloadOptions = {
-    only: ['generations', 'creditBalance'],
-    onStart: () => {
-        reloading = true;
-    },
-    onFinish: () => {
-        reloading = false;
-    },
-    onSuccess: () => {
-        refreshFailed.value = false;
-    },
-    onHttpException: reportRefreshFailure,
-    onNetworkError: reportRefreshFailure,
-};
-const poll = usePoll(3000, reloadOptions, {
-    autoStart: false,
-    background: 'pause',
-    mode: 'rest',
-});
-
-onMounted(() => {
-    mounted = true;
-    watch(
-        hasPendingUpdates,
-        (active) => {
-            if (active) {
-                poll.start();
-            } else {
-                poll.stop();
-            }
-        },
-        { immediate: true },
-    );
-
-    watch(visibility, (tab) => {
-        if (tab !== 'visible' || !hasPendingUpdates.value || reloading) {
-            return;
-        }
-
-        poll.stop();
+const { refresh } = useStatusPolling(
+    () =>
+        visibleGenerations.value.some(needsGenerationRefresh) ||
+        refreshFailed.value,
+    (finish, manual) => {
+        const before = visibleGenerations.value;
+        const fail = () => {
+            refreshFailed.value = true;
+            return false as const;
+        };
         router.reload({
-            ...reloadOptions,
-            onFinish: () => {
-                reloadOptions.onFinish();
-                if (mounted && hasPendingUpdates.value) {
-                    poll.start();
+            only: manual ? ['generations', 'creditBalance'] : ['generations'],
+            onSuccess: () => {
+                refreshFailed.value = false;
+                if (
+                    !manual &&
+                    generationBillingChanged(before, visibleGenerations.value)
+                ) {
+                    router.reload({ only: ['creditBalance'] });
                 }
             },
+            onHttpException: fail,
+            onNetworkError: fail,
+            onFinish: finish,
         });
-    });
-});
-
-onBeforeUnmount(() => {
-    mounted = false;
-});
+    },
+);
 const showGuide = useOnboardingVisit(
     'history',
     () => props.recordOnboardingVisit,
@@ -126,7 +86,7 @@ const guideHasHistory = ref(false);
 watch(
     showGuide,
     (show) => {
-        if (show) guideHasHistory.value = props.generations.length > 0;
+        if (show) guideHasHistory.value = visibleGenerations.value.length > 0;
     },
     { flush: 'sync' },
 );
@@ -203,6 +163,9 @@ const historyGuideSteps = computed(() => {
                         : 'generations'
                 }}
             </p>
+            <Button variant="outline" size="sm" @click="refresh"
+                >Refresh status</Button
+            >
             <Select v-model="statusFilter">
                 <SelectTrigger
                     data-onboarding-target="history-filter"
@@ -229,7 +192,7 @@ const historyGuideSteps = computed(() => {
             class="text-sm text-muted-foreground"
             role="status"
         >
-            Could not refresh generations. Retrying shortly.
+            Could not refresh generations.
         </p>
 
         <div
@@ -288,6 +251,7 @@ const historyGuideSteps = computed(() => {
                 />
             </li>
         </ul>
+        <Pagination :page="generations" label="generations" />
         <OnboardingGuide
             v-if="
                 showGuide &&

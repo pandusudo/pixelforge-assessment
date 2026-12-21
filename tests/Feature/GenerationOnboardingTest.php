@@ -128,7 +128,7 @@ class GenerationOnboardingTest extends TestCase
         $this->patch(route('getting-started.skip', 'usage'))->assertRedirect(route('getting-started'));
         $this->get(route('history'))->assertInertia(fn (Assert $page) => $page
             ->where('recordOnboardingVisit', true)
-            ->has('generations', 0));
+            ->has('generations.data', 0));
         $this->patchJson(route('generate.onboarding.tasks.update', 'history'))
             ->assertJsonPath('completed', true)
             ->assertJsonPath('recorded', true)

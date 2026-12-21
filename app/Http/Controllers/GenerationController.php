@@ -33,13 +33,29 @@ class GenerationController
     // Render the signed-in user's generation history.
     public function index(Request $request): Response
     {
-        $results = $this->results;
+        $statuses = ['Sending', 'Review', 'Queued', 'Processing', 'Succeeded', 'Failed'];
+        $status = $request->query('status');
+        $status = in_array($status, $statuses, true) ? $status : null;
+        $query = $this->results->query($request->user()->id);
+
+        if ($status !== null) {
+            $query->where(fn ($filter) => $filter->where('states.status', strtolower($status))
+                ->orWhere(fn ($local) => $local->whereNull('states.status')->where(function ($submission) use ($status): void {
+                    match ($status) {
+                        'Sending', 'Review' => $submission->where('generations.submission_status', strtolower($status)),
+                        'Queued' => $submission->whereNull('generations.submission_status'),
+                        'Failed' => $submission->where('generations.submission_status', 'rejected'),
+                        default => $submission->whereRaw('1 = 0'),
+                    };
+                })));
+        }
 
         return Inertia::render('History', [
             'recordOnboardingVisit' => $request->user()->onboarding_step !== null
                 && $request->user()->onboarding_history_at === null,
-            'generations' => fn () => $results->query($request->user()->id)
-                ->latest('generations.id')->get()->map($results->present(...)),
+            'status' => $status,
+            'generations' => fn () => $query->latest('generations.id')->paginate(25)
+                ->appends($status === null ? [] : ['status' => $status])->through($this->results->present(...)),
         ]);
     }
 
