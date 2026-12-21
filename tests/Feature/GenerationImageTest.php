@@ -39,7 +39,8 @@ class GenerationImageTest extends TestCase
 
         $this->travel(2)->minutes();
         $this->getJson(route('generations.show', $id))
-            ->assertJsonPath('imageUrl', route('generations.image', $id, absolute: false));
+            ->assertJsonPath('imageUrl', route('generations.image', $id, absolute: false))
+            ->assertJsonPath('imagePending', false);
         $this->assertSame($png, $this->get($preview)->assertOk()->streamedContent());
         $this->get($download)->assertDownload("reimagine-{$id}.png");
         $this->actingAs(User::factory()->create())->get($preview)->assertNotFound();

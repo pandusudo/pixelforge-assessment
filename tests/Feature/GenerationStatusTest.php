@@ -55,12 +55,17 @@ class GenerationStatusTest extends TestCase
         $this->getJson($url)->assertOk()
             ->assertJsonPath('status', 'Succeeded')
             ->assertJsonPath('imageUrl', $imageUrl)
+            ->assertJsonPath('imagePending', true)
             ->assertJsonPath('actualCost', '0.46734375');
 
         $this->travel(2)->minutes();
         $this->getJson($url)->assertOk()
             ->assertJsonPath('imageUrl', null)
+            ->assertJsonPath('imagePending', true)
             ->assertJsonPath('actualCost', '0.46734375');
+
+        $this->travel(4)->minutes();
+        $this->getJson($url)->assertJsonPath('imagePending', false);
     }
 
     public function test_failed_generation_shows_a_message_and_zero_cost(): void

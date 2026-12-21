@@ -5,11 +5,7 @@ import GenerationDownloadButton from '@/components/GenerationDownloadButton.vue'
 import GenerationImageViewer from '@/components/GenerationImageViewer.vue';
 import { Button } from '@/components/ui/button';
 import { formatUsdRange } from '@/lib/formatUsd';
-import {
-    isGenerationActive,
-    needsGenerationRefresh,
-    type GenerationResult,
-} from '@/types/generation';
+import { isGenerationActive, type GenerationResult } from '@/types/generation';
 
 const props = defineProps<{
     generation: GenerationResult;
@@ -57,7 +53,8 @@ const estimate = computed(() => {
 const actual = computed(() => {
     const { actualCost } = props.generation;
     return actualCost === null
-        ? needsGenerationRefresh(props.generation)
+        ? isGenerationActive(props.generation) ||
+          props.generation.status === 'Succeeded'
             ? 'Pending'
             : 'Unavailable'
         : `$${actualCost}`;
@@ -179,6 +176,13 @@ function markImageUnavailable(event: Event) {
                         >
                             {{ generation.errorMessage }}
                         </p>
+                    </template>
+                    <template v-else-if="generation.imagePending">
+                        <LoaderCircle
+                            class="mx-auto size-6 motion-safe:animate-spin"
+                            aria-hidden="true"
+                        />
+                        <p class="text-sm">Preparing preview</p>
                     </template>
                     <template v-else>
                         <ImageOff class="mx-auto size-6" aria-hidden="true" />

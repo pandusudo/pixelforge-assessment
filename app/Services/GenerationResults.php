@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Generation;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use stdClass;
 
@@ -48,6 +49,7 @@ class GenerationResults
                 'generations.prompt', 'generations.created_at', 'generations.image_archived_at',
                 'generations.estimate_minimum_microdollars', 'generations.estimate_maximum_microdollars',
                 'generations.submission_status', 'generations.submission_error', 'states.status', 'states.snapshot', 'states.actual_cost_quarter_nanodollars',
+                'states.updated_at as provider_updated_at',
             )
             ->withCasts(['actual_cost_quarter_nanodollars' => 'integer']);
     }
@@ -65,6 +67,7 @@ class GenerationResults
         $minimum = $generation->estimate_minimum_microdollars;
         $maximum = $generation->estimate_maximum_microdollars;
         $actual = $generation->getAttribute('actual_cost_quarter_nanodollars');
+        $providerUpdatedAt = $generation->getAttribute('provider_updated_at');
 
         return [
             'id' => $generation->id,
@@ -73,6 +76,8 @@ class GenerationResults
             'status' => ucfirst($status),
             'delayed' => in_array($status, ['queued', 'processing'], true)
                 && $generation->created_at->lte(now()->subMinutes(2)),
+            'imagePending' => $status === 'succeeded' && $generation->image_archived_at === null
+                && is_string($providerUpdatedAt) && CarbonImmutable::parse($providerUpdatedAt)->gt(now()->subMinutes(5)),
             'imageUrl' => match (true) {
                 $status !== 'succeeded' => null,
                 $generation->image_archived_at !== null => route('generations.image', $generation->id, absolute: false),

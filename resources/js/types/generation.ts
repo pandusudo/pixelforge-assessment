@@ -11,6 +11,7 @@ export type GenerationResult = {
         | 'Failed';
     delayed: boolean;
     imageUrl: string | null;
+    imagePending: boolean;
     errorMessage: string | null;
     estimate: { minimum: string; maximum: string } | null;
     actualCost: string | null;
@@ -27,6 +28,7 @@ export function isGenerationActive(generation: GenerationResult | null) {
 export function needsGenerationRefresh(generation: GenerationResult) {
     return (
         isGenerationActive(generation) ||
-        (generation.status === 'Succeeded' && generation.actualCost === null)
+        (generation.status === 'Succeeded' &&
+            (generation.imagePending || generation.actualCost === null))
     );
 }

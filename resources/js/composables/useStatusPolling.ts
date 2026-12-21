@@ -27,7 +27,7 @@ export function useStatusPolling(
         if (remaining <= 0) return;
 
         const delay =
-            elapsed < 60_000 ? 5_000 : elapsed < 300_000 ? 15_000 : 60_000;
+            elapsed < 120_000 ? 5_000 : elapsed < 300_000 ? 15_000 : 30_000;
         if (delay < remaining) timer = setTimeout(() => run(false), delay);
     }
 
@@ -47,7 +47,19 @@ export function useStatusPolling(
         mounted = true;
         schedule();
     });
-    watch([active, visibility], schedule);
+    watch(active, schedule);
+    watch(visibility, (state) => {
+        if (
+            state === 'visible' &&
+            active() &&
+            startedAt !== 0 &&
+            Date.now() - startedAt < 900_000
+        ) {
+            run(false);
+        } else {
+            schedule();
+        }
+    });
     onBeforeUnmount(() => {
         mounted = false;
         clearTimeout(timer);
